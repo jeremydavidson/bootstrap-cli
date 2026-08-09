@@ -1,0 +1,511 @@
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+vi.mock("../src/engine/installer.js", async (importOriginal) => {
+  const actual = await importOriginal() as {
+    installPackages: (
+      targetDir: string,
+      packages: string[],
+      preferred?: "pnpm" | "npm" | "yarn" | "bun",
+      dryRun?: boolean,
+    ) => Promise<"pnpm" | "npm" | "yarn" | "bun">
+    detectPackageManager: (
+      targetDir: string,
+      preferred?: "pnpm" | "npm" | "yarn" | "bun",
+    ) => "pnpm" | "npm" | "yarn" | "bun"
+  }
+  return {
+    ...actual,
+    installPackages: vi.fn(async (
+      targetDir: string,
+      packages: string[],
+      preferred?: "pnpm" | "npm" | "yarn" | "bun",
+      dryRun = false,
+    ) => {
+      if (dryRun || packages.length === 0) {
+        return actual.installPackages(targetDir, packages, preferred, true)
+      }
+      return preferred ?? actual.detectPackageManager(targetDir)
+    }),
+  }
+})
+
+import { BetterStackAdapter } from "../src/adapters/betterstack.adapter.js"
+import { listAdapters } from "../src/adapters/index.js"
+import { PostHogAdapter } from "../src/adapters/posthog.adapter.js"
+import { ResendAdapter } from "../src/adapters/resend.adapter.js"
+import { SentryAdapter } from "../src/adapters/sentry.adapter.js"
+import { TursoAdapter } from "../src/adapters/turso.adapter.js"
+import {
+  createProject,
+  ensureDefaultImport,
+  ensureInitCall,
+  findEntrypoint,
+  wrapWithProvider,
+} from "../src/engine/ast.js"
+import { detectPackageManager, installPackages } from "../src/engine/installer.js"
+import {
+  runBootstrap,
+  saveBootstrapConfig,
+  saveBootstrapSecrets,
+} from "../src/engine/runner.js"
+import { logger } from "../src/ui/logger.js"
+import { renderWalkthrough } from "../src/ui/walkthrough.js"
+
+const originalFetch = globalThis.fetch
+
+afterEach(() => {
+  globalThis.fetch = originalFetch
+  vi.restoreAllMocks()
+})
+
+describe("adapter registry", () => {
+  it("lists all five service adapters", () => {
+    const adapters = listAdapters()
+    expect(adapters.map((a) => a.id).sort()).toEqual([
+      "betterstack",
+      "posthog",
+      "resend",
+      "sentry",
+      "turso",
+    ])
+  })
+})
+
+describe("Sentry validate and walkthrough", () => {
+  it("validates via ingest envelope and returns walkthrough data", async () => {
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => "",
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ status: "active", name: "web" }),
+      }) as unknown as typeof fetch
+
+    const adapter = new SentryAdapter()
+    const secrets = {
+      dsn: "https://abc@o123.ingest.sentry.io/1",
+      projectId: "1",
+      projectSlug: "web",
+      orgSlug: "acme",
+      authToken: "token",
+    }
+    const config = {
+      enabled: true,
+      orgSlug: "acme",
+      projectName: "web",
+      platform: "javascript-nextjs" as const,
+    }
+
+    const validation = await adapter.validate(secrets, config)
+    expect(validation.success).toBe(true)
+
+    const walkthrough = await adapter.getWalkthroughData(secrets, config)
+    expect(walkthrough.dashboardUrl).toContain("sentry.io")
+    expect(walkthrough.resourceName).toBe("acme/web")
+  })
+
+  it("reports validation failure when ingest rejects", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: false,
+      status: 403,
+      text: async () => "forbidden",
+    }) as unknown as typeof fetch
+
+    const adapter = new SentryAdapter()
+    const result = await adapter.validate(
+      {
+        dsn: "https://abc@o123.ingest.sentry.io/1",
+        projectId: "1",
+        projectSlug: "web",
+        orgSlug: "acme",
+        authToken: "token",
+      },
+      {
+        enabled: true,
+        orgSlug: "acme",
+        projectName: "web",
+        platform: "javascript-nextjs",
+      },
+    )
+    expect(result.success).toBe(false)
+  })
+})
+
+describe("PostHog inject and walkthrough", () => {
+  it("writes posthog helpers and fetches walkthrough data", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-ph-"))
+    mkdirSync(join(dir, "app"), { recursive: true })
+    writeFileSync(
+      join(dir, "app/layout.tsx"),
+      `export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return <html><body>{children}</body></html>
+}
+`,
+      "utf8",
+    )
+
+    const adapter = new PostHogAdapter()
+    const secrets = {
+      apiKey: "phc_test",
+      projectId: "42",
+      host: "https://us.i.posthog.com",
+      personalApiKey: "phx_test",
+    }
+    const config = {
+      enabled: true,
+      projectName: "web",
+      host: "https://us.i.posthog.com",
+    }
+
+    await adapter.injectCode(dir, secrets, config)
+    expect(readFileSync(join(dir, "lib/posthog.ts"), "utf8")).toContain("PostHog")
+    expect(readFileSync(join(dir, "components/posthog-provider.tsx"), "utf8"))
+      .toContain("PostHogProvider")
+
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ id: 42, name: "web" }),
+    }) as unknown as typeof fetch
+
+    const data = await adapter.getWalkthroughData(secrets, config)
+    expect(data.resourceName).toBe("web")
+  })
+})
+
+describe("Resend validate inject walkthrough", () => {
+  it("skips email when no test recipient is set", async () => {
+    const adapter = new ResendAdapter()
+    const result = await adapter.validate(
+      {
+        apiKey: "re_test",
+        domainId: "dom_1",
+        domainName: "example.com",
+        masterToken: "re_master",
+      },
+      {
+        enabled: true,
+        domain: "example.com",
+        apiKeyName: "bootstrap-cli",
+      },
+    )
+    expect(result.success).toBe(true)
+    expect(result.details).toContain("Skipped")
+  })
+
+  it("sends a test email and loads domain status", async () => {
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ id: "email_1" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({ id: "dom_1", name: "example.com", status: "verified" }),
+      }) as unknown as typeof fetch
+
+    const adapter = new ResendAdapter()
+    const secrets = {
+      apiKey: "re_test",
+      domainId: "dom_1",
+      domainName: "example.com",
+      masterToken: "re_master",
+    }
+    const config = {
+      enabled: true,
+      domain: "example.com",
+      apiKeyName: "bootstrap-cli",
+      testEmail: "you@example.com",
+    }
+
+    const validation = await adapter.validate(secrets, config)
+    expect(validation.success).toBe(true)
+
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-resend-"))
+    await adapter.injectCode(dir, secrets, config)
+    expect(readFileSync(join(dir, "lib/resend.ts"), "utf8")).toContain("Resend")
+
+    const walkthrough = await adapter.getWalkthroughData(secrets, config)
+    expect(walkthrough.liveStatus.dnsStatus).toBe("verified")
+  })
+})
+
+describe("Better Stack validate inject walkthrough", () => {
+  it("pings the monitor URL and writes metadata", async () => {
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => "ok",
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            data: {
+              id: "mon_1",
+              attributes: { status: "up", url: "https://example.com/health" },
+            },
+          }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            data: {
+              id: "mon_1",
+              attributes: { status: "up", url: "https://example.com/health" },
+            },
+          }),
+      }) as unknown as typeof fetch
+
+    const adapter = new BetterStackAdapter()
+    const secrets = {
+      monitorId: "mon_1",
+      monitorUrl: "https://example.com/health",
+      monitorName: "Health",
+      apiToken: "bs_token",
+    }
+    const config = {
+      enabled: true,
+      monitorUrl: "https://example.com/health",
+      monitorName: "Health",
+      checkFrequency: 180,
+    }
+
+    const validation = await adapter.validate(secrets, config)
+    expect(validation.success).toBe(true)
+
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-bs-"))
+    await adapter.injectCode(dir, secrets, config)
+    expect(readFileSync(join(dir, "lib/betterstack.ts"), "utf8")).toContain("monitor")
+
+    const walkthrough = await adapter.getWalkthroughData(secrets, config)
+    expect(walkthrough.liveStatus.status).toBe("up")
+  })
+})
+
+describe("Turso validate inject walkthrough", () => {
+  it("verifies database via API and writes client helper", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () =>
+        JSON.stringify({ Database: { Name: "my-app-db" } }),
+    }) as unknown as typeof fetch
+
+    const adapter = new TursoAdapter()
+    const secrets = {
+      databaseName: "my-app-db",
+      orgSlug: "acme",
+      databaseUrl: "libsql://my-app-db-acme.turso.io",
+      authToken: "jwt",
+      apiToken: "turso_token",
+    }
+    const config = {
+      enabled: true,
+      orgSlug: "acme",
+      databaseName: "my-app-db",
+      group: "default",
+      location: "aws-us-east-1",
+    }
+
+    const validation = await adapter.validate(secrets, config)
+    expect(validation.success).toBe(true)
+
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-turso-"))
+    await adapter.injectCode(dir, secrets, config)
+    expect(readFileSync(join(dir, "lib/turso.ts"), "utf8")).toContain("createClient")
+
+    const walkthrough = await adapter.getWalkthroughData(secrets, config)
+    expect(walkthrough.resourceName).toBe("my-app-db")
+  })
+})
+
+describe("ast helpers", () => {
+  it("finds entrypoints and wraps providers", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-ast2-"))
+    mkdirSync(join(dir, "app"), { recursive: true })
+    const layout = join(dir, "app/layout.tsx")
+    writeFileSync(
+      layout,
+      `export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return <html><body>{children}</body></html>
+}
+`,
+      "utf8",
+    )
+
+    expect(findEntrypoint(dir)).toContain("layout.tsx")
+
+    const project = createProject(dir)
+    const source = project.addSourceFileAtPath(layout)
+    ensureDefaultImport(source, "react", "React")
+    ensureInitCall(source, 'console.log("boot")', "boot")
+    const wrapped = wrapWithProvider(source, "Providers")
+    expect(wrapped).toBe(true)
+    await source.save()
+
+    const text = readFileSync(layout, "utf8")
+    expect(text).toContain("Providers")
+    expect(text).toContain('console.log("boot")')
+  })
+})
+
+describe("installer", () => {
+  it("honors preferred package manager and dry-run install", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-install-"))
+    writeFileSync(join(dir, "yarn.lock"), "", "utf8")
+    expect(detectPackageManager(dir)).toBe("yarn")
+    expect(detectPackageManager(dir, "pnpm")).toBe("pnpm")
+
+    const manager = await installPackages(dir, ["left-pad"], "npm", true)
+    expect(manager).toBe("npm")
+  })
+
+  it("no-ops when package list is empty", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-install-empty-"))
+    const manager = await installPackages(dir, [], undefined, true)
+    expect(manager).toBe("npm")
+  })
+})
+
+describe("runner persistence and full pipeline", () => {
+  it("saves sanitized config and secrets files", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-save-"))
+    const configPath = join(dir, "bootstrap.config.json")
+    const secretsPath = join(dir, ".env.bootstrap")
+
+    saveBootstrapConfig(
+      configPath,
+      {
+        targetDir: dir,
+        services: {
+          sentry: {
+            enabled: true,
+            orgSlug: "acme",
+            projectName: "web",
+            platform: "javascript-nextjs",
+          },
+        },
+        tokens: { sentry: "secret" },
+        options: {
+          dryRun: false,
+          skipValidation: false,
+          walkthrough: false,
+        },
+      },
+      false,
+    )
+
+    const saved = JSON.parse(readFileSync(configPath, "utf8")) as {
+      tokens?: unknown
+    }
+    expect(saved.tokens).toBeUndefined()
+
+    saveBootstrapSecrets(secretsPath, {
+      sentry: { dsn: "https://x@o.ingest.sentry.io/1", projectId: "1" },
+    })
+    const secrets = readFileSync(secretsPath, "utf8")
+    expect(secrets).toContain("SENTRY_DSN=")
+  })
+
+  it("provisions injects and validates with mocked APIs", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-full-"))
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "app" }), "utf8")
+    writeFileSync(join(dir, "pnpm-lock.yaml"), "", "utf8")
+
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        text: async () => JSON.stringify({ id: "1", slug: "web", name: "web" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify([
+            { dsn: { public: "https://abc@o123.ingest.sentry.io/1" } },
+          ]),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => "",
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ status: "active", name: "web" }),
+      }) as unknown as typeof fetch
+
+    const result = await runBootstrap({
+      targetDir: dir,
+      services: {
+        sentry: {
+          enabled: true,
+          orgSlug: "acme",
+          projectName: "web",
+          platform: "javascript-nextjs",
+        },
+      },
+      tokens: { sentry: "sntrys_test" },
+      options: {
+        dryRun: false,
+        skipValidation: false,
+        walkthrough: true,
+        packageManager: "npm",
+      },
+    })
+
+    expect(result.provisioned).toEqual(["sentry"])
+    expect(result.validation[0]?.success).toBe(true)
+    expect(readFileSync(join(dir, "sentry.client.config.ts"), "utf8")).toContain("Sentry.init")
+  })
+})
+
+describe("ui helpers", () => {
+  it("renders walkthrough and logger table output", () => {
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined)
+    const errSpy = vi.spyOn(console, "error").mockImplementation(() => undefined)
+
+    renderWalkthrough([
+      {
+        service: "Sentry",
+        data: {
+          resourceName: "acme/web",
+          dashboardUrl: "https://sentry.io/organizations/acme/projects/web/",
+          liveStatus: { status: "active", nested: { ok: true } },
+        },
+      },
+    ])
+
+    logger.info("hello")
+    logger.success("ok")
+    logger.warn("careful")
+    logger.error("bad")
+    logger.step(1, 2, "step")
+    logger.debug("hidden")
+    logger.table([
+      { Service: "sentry", Status: "PASS", Details: "ok" },
+    ])
+    logger.table([])
+
+    expect(logSpy).toHaveBeenCalled()
+    expect(errSpy).toHaveBeenCalled()
+  })
+})

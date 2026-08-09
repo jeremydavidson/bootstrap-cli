@@ -1,0 +1,111 @@
+import { z } from "zod"
+
+export const ServiceCategorySchema = z.enum([
+  "observability",
+  "email",
+  "analytics",
+  "auth",
+  "database",
+  "uptime",
+])
+
+export type ServiceCategory = z.infer<typeof ServiceCategorySchema>
+
+export const ServiceIdSchema = z.enum([
+  "sentry",
+  "posthog",
+  "resend",
+  "betterstack",
+  "turso",
+])
+
+export type ServiceId = z.infer<typeof ServiceIdSchema>
+
+export const SentryServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  orgSlug: z.string().min(1),
+  teamSlug: z.string().min(1).optional(),
+  projectName: z.string().min(1),
+  platform: z.enum(["javascript-nextjs", "javascript", "node"]).default("javascript-nextjs"),
+})
+
+export const PostHogServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  projectName: z.string().min(1),
+  host: z.string().url().default("https://us.i.posthog.com"),
+})
+
+export const ResendServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  domain: z.string().min(1),
+  apiKeyName: z.string().min(1).default("bootstrap-cli"),
+  testEmail: z.string().email().optional(),
+})
+
+export const BetterStackServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  monitorUrl: z.string().url(),
+  monitorName: z.string().min(1),
+  checkFrequency: z.number().int().positive().default(180),
+})
+
+export const TursoServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  orgSlug: z.string().min(1),
+  databaseName: z.string().min(1).regex(/^[a-z0-9-]+$/),
+  group: z.string().min(1).default("default"),
+  location: z.string().min(1).default("aws-us-east-1"),
+})
+
+export const MasterTokensSchema = z.object({
+  sentry: z.string().min(1).optional(),
+  posthog: z.string().min(1).optional(),
+  resend: z.string().min(1).optional(),
+  betterstack: z.string().min(1).optional(),
+  turso: z.string().min(1).optional(),
+})
+
+export type MasterTokens = z.infer<typeof MasterTokensSchema>
+
+export const ServicesConfigSchema = z.object({
+  sentry: SentryServiceConfigSchema.optional(),
+  posthog: PostHogServiceConfigSchema.optional(),
+  resend: ResendServiceConfigSchema.optional(),
+  betterstack: BetterStackServiceConfigSchema.optional(),
+  turso: TursoServiceConfigSchema.optional(),
+})
+
+export type ServicesConfig = z.infer<typeof ServicesConfigSchema>
+
+export const BootstrapConfigSchema = z.object({
+  targetDir: z.string().min(1),
+  services: ServicesConfigSchema,
+  tokens: MasterTokensSchema.optional(),
+  options: z.object({
+    dryRun: z.boolean().default(false),
+    skipValidation: z.boolean().default(false),
+    walkthrough: z.boolean().default(false),
+    packageManager: z.enum(["pnpm", "npm", "yarn", "bun"]).optional(),
+  }).default({}),
+})
+
+export type BootstrapConfig = z.infer<typeof BootstrapConfigSchema>
+
+export const ValidationResultSchema = z.object({
+  success: z.boolean(),
+  details: z.string(),
+})
+
+export type ValidationResult = z.infer<typeof ValidationResultSchema>
+
+export const WalkthroughDataSchema = z.object({
+  resourceName: z.string(),
+  dashboardUrl: z.string().url(),
+  liveStatus: z.record(z.unknown()),
+})
+
+export type WalkthroughData = z.infer<typeof WalkthroughDataSchema>
+
+export function parseBootstrapConfig(input: unknown): BootstrapConfig {
+  return BootstrapConfigSchema.parse(input)
+}

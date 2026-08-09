@@ -1,0 +1,47 @@
+{
+  "targetDir": "./example-app",
+  "services": {
+    "sentry": {
+      "enabled": true,
+      "orgSlug": "acme",
+      "projectName": "web",
+      "platform": "javascript-nextjs"
+    },
+    "posthog": {
+      "enabled": true,
+      "projectName": "web",
+      "host": "https://us.i.posthog.com"
+    },
+    "resend": {
+      "enabled": true,
+      "domain": "example.com",
+      "apiKeyName": "bootstrap-cli",
+      "testEmail": "you@example.com"
+    },
+    "betterstack": {
+      "enabled": true,
+      "monitorUrl": "https://example.com/health",
+      "monitorName": "Production health",
+      "checkFrequency": 180
+    },
+    "turso": {
+      "enabled": true,
+      "orgSlug": "acme",
+      "databaseName": "my-app-db",
+      "group": "default",
+      "location": "aws-us-east-1"
+    }
+  },
+  "tokens": {
+    "sentry": "REPLACE_ME",
+    "posthog": "REPLACE_ME",
+    "resend": "REPLACE_ME",
+    "betterstack": "REPLACE_ME",
+    "turso": "REPLACE_ME"
+  },
+  "options": {
+    "dryRun": true,
+    "skipValidation": false,
+    "walkthrough": false
+  }
+}

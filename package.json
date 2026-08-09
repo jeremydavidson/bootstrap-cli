@@ -1,0 +1,53 @@
+{
+  "name": "@org/bootstrap-cli",
+  "version": "0.1.0",
+  "description": "CLI to provision, configure, test, and validate third-party developer service integrations",
+  "type": "module",
+  "bin": "./dist/index.js",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsx src/index.ts",
+    "lint": "eslint . --ext .ts",
+    "lint:fix": "eslint . --ext .ts --fix",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:coverage": "vitest run --coverage",
+    "prepublishOnly": "yarn build"
+  },
+  "dependencies": {
+    "@clack/prompts": "^0.10.1",
+    "commander": "^13.1.0",
+    "dotenv": "^16.5.0",
+    "picocolors": "^1.1.1",
+    "ts-morph": "^25.0.1",
+    "zod": "^3.24.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.25.1",
+    "@types/node": "^22.15.3",
+    "@vitest/coverage-v8": "^3.1.2",
+    "eslint": "^9.25.1",
+    "eslint-plugin-simple-import-sort": "^12.1.1",
+    "tsup": "^8.4.0",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.3",
+    "typescript-eslint": "^8.31.0",
+    "vitest": "^3.1.2"
+  },
+  "keywords": [
+    "bootstrap",
+    "cli",
+    "sentry",
+    "posthog",
+    "resend",
+    "monitoring",
+    "npx"
+  ],
+  "license": "MIT"
+}
