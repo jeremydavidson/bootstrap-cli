@@ -13,10 +13,18 @@
       "host": "https://us.i.posthog.com"
     },
     "resend": {
-      "enabled": true,
+      "enabled": false,
       "domain": "example.com",
       "apiKeyName": "bootstrap-cli",
       "testEmail": "you@example.com"
+    },
+    "brevo": {
+      "enabled": true,
+      "domain": "example.com",
+      "fromEmail": "hello@example.com",
+      "fromName": "Bootstrap",
+      "testEmail": "you@example.com",
+      "attemptAuthenticate": false
     },
     "betterstack": {
       "enabled": true,
@@ -36,6 +44,7 @@
     "sentry": "REPLACE_ME",
     "posthog": "REPLACE_ME",
     "resend": "REPLACE_ME",
+    "brevo": "REPLACE_ME",
     "betterstack": "REPLACE_ME",
     "turso": "REPLACE_ME"
   },

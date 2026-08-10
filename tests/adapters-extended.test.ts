@@ -67,6 +67,7 @@ describe("adapter registry", () => {
     const adapters = listAdapters()
     expect(adapters.map((a) => a.id).sort()).toEqual([
       "betterstack",
+      "brevo",
       "posthog",
       "resend",
       "sentry",
@@ -238,6 +239,135 @@ describe("Resend validate inject walkthrough", () => {
 
     const walkthrough = await adapter.getWalkthroughData(secrets, config)
     expect(walkthrough.liveStatus.dnsStatus).toBe("verified")
+  })
+})
+
+describe("Brevo domain onboarding", () => {
+  it("provisions a domain, writes DNS config, and validates pending auth", async () => {
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          id: 99,
+          domain_name: "example.com",
+          message: "Domain created",
+          dns_records: {
+            brevo_code: {
+              type: "TXT",
+              host_name: "",
+              value: "brevo-code:abc",
+              status: false,
+            },
+            dkim_record: {
+              type: "TXT",
+              host_name: "mail._domainkey.",
+              value: "k=rsa;p=TEST",
+              status: false,
+            },
+            dmarc_record: {
+              type: "TXT",
+              host_name: "_dmarc.",
+              value: "v=DMARC1; p=none",
+              status: false,
+            },
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          domain: "example.com",
+          verified: false,
+          authenticated: false,
+          dns_records: {
+            brevo_code: {
+              type: "TXT",
+              host_name: "",
+              value: "brevo-code:abc",
+              status: false,
+            },
+            dkim_record: {
+              type: "TXT",
+              host_name: "mail._domainkey.",
+              value: "k=rsa;p=TEST",
+              status: false,
+            },
+            dmarc_record: {
+              type: "TXT",
+              host_name: "_dmarc.",
+              value: "v=DMARC1; p=none",
+              status: false,
+            },
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        text: async () => JSON.stringify({ id: 7 }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          domain: "example.com",
+          verified: false,
+          authenticated: false,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          domain: "example.com",
+          verified: true,
+          authenticated: true,
+          dns_records: {
+            brevo_code: {
+              type: "TXT",
+              host_name: "",
+              value: "brevo-code:abc",
+              status: true,
+            },
+          },
+        }),
+      }) as unknown as typeof fetch
+
+    const { BrevoAdapter } = await import("../src/adapters/brevo.adapter.js")
+    const adapter = new BrevoAdapter()
+    const config = {
+      enabled: true,
+      domain: "example.com",
+      fromEmail: "hello@example.com",
+      fromName: "Bootstrap",
+      testEmail: "you@example.com",
+      attemptAuthenticate: false,
+    }
+
+    const secrets = await adapter.provision(config, "xkeysib-test")
+    expect(secrets.domainName).toBe("example.com")
+    expect(secrets.dnsRecords.length).toBeGreaterThan(0)
+    expect(secrets.senderId).toBe("7")
+
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-brevo-"))
+    await adapter.injectCode(dir, secrets, config)
+
+    const env = readFileSync(join(dir, ".env.local"), "utf8")
+    expect(env).toContain("BREVO_API_KEY=")
+    expect(env).toContain("BREVO_DOMAIN=example.com")
+    expect(readFileSync(join(dir, "lib/brevo.ts"), "utf8")).toContain("BrevoClient")
+    expect(readFileSync(join(dir, "config/brevo-domain.json"), "utf8")).toContain("dnsRecords")
+    expect(readFileSync(join(dir, "lib/brevo-dns.md"), "utf8")).toContain("brevo-code")
+
+    const validation = await adapter.validate(secrets, config)
+    expect(validation.success).toBe(true)
+    expect(validation.details).toMatch(/authentication pending|pending DNS/i)
+
+    const walkthrough = await adapter.getWalkthroughData(secrets, config)
+    expect(walkthrough.resourceName).toBe("example.com")
+    expect(walkthrough.liveStatus.authenticated).toBe(true)
   })
 })
 

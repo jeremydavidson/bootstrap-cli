@@ -8,6 +8,7 @@ third-party developer service integrations for web applications.
 - **Sentry** — create project, retrieve DSN, inject Next.js config
 - **PostHog** — create project, retrieve API key, inject provider
 - **Resend** — add domain, create API key, write client helper
+- **Brevo** — onboard unlimited custom domains, write DNS + client config (Resend alternative)
 - **Better Stack Uptime** — create HTTP monitor
 - **Turso** — create database, retrieve connection URI + auth token
 

@@ -50,7 +50,9 @@ async function promptInteractiveConfig(
     message: "Select services to provision",
     options: adapters.map((a) => ({
       value: a.id,
-      label: `${a.name} (${a.category})`,
+      label: a.id === "brevo"
+        ? `${a.name} (${a.category}, unlimited domains)`
+        : `${a.name} (${a.category})`,
     })),
     required: true,
   })

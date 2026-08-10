@@ -1,6 +1,7 @@
 import type { ServiceId } from "../config/schema.js"
 import type { AnyServiceAdapter } from "./base.js"
 import { betterstackAdapter } from "./betterstack.adapter.js"
+import { brevoAdapter } from "./brevo.adapter.js"
 import { posthogAdapter } from "./posthog.adapter.js"
 import { resendAdapter } from "./resend.adapter.js"
 import { sentryAdapter } from "./sentry.adapter.js"
@@ -10,6 +11,7 @@ const ADAPTERS = {
   sentry: sentryAdapter,
   posthog: posthogAdapter,
   resend: resendAdapter,
+  brevo: brevoAdapter,
   betterstack: betterstackAdapter,
   turso: tursoAdapter,
 } as const satisfies Record<ServiceId, AnyServiceAdapter>

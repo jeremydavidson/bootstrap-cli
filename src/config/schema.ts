@@ -15,6 +15,7 @@ export const ServiceIdSchema = z.enum([
   "sentry",
   "posthog",
   "resend",
+  "brevo",
   "betterstack",
   "turso",
 ])
@@ -42,6 +43,15 @@ export const ResendServiceConfigSchema = z.object({
   testEmail: z.string().email().optional(),
 })
 
+export const BrevoServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  domain: z.string().min(1),
+  fromEmail: z.string().email().optional(),
+  fromName: z.string().min(1).default("Bootstrap"),
+  testEmail: z.string().email().optional(),
+  attemptAuthenticate: z.boolean().default(false),
+})
+
 export const BetterStackServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   monitorUrl: z.string().url(),
@@ -61,6 +71,7 @@ export const MasterTokensSchema = z.object({
   sentry: z.string().min(1).optional(),
   posthog: z.string().min(1).optional(),
   resend: z.string().min(1).optional(),
+  brevo: z.string().min(1).optional(),
   betterstack: z.string().min(1).optional(),
   turso: z.string().min(1).optional(),
 })
@@ -71,6 +82,7 @@ export const ServicesConfigSchema = z.object({
   sentry: SentryServiceConfigSchema.optional(),
   posthog: PostHogServiceConfigSchema.optional(),
   resend: ResendServiceConfigSchema.optional(),
+  brevo: BrevoServiceConfigSchema.optional(),
   betterstack: BetterStackServiceConfigSchema.optional(),
   turso: TursoServiceConfigSchema.optional(),
 })
