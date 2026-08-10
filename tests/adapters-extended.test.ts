@@ -476,6 +476,52 @@ describe("runner persistence and full pipeline", () => {
     expect(result.validation[0]?.success).toBe(true)
     expect(readFileSync(join(dir, "sentry.client.config.ts"), "utf8")).toContain("Sentry.init")
   })
+
+  it("continues provisioning after a vendor API failure", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-partial-"))
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "app" }), "utf8")
+
+    globalThis.fetch = vi.fn()
+      .mockRejectedValueOnce(new Error("Sentry API unavailable"))
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        text: async () => JSON.stringify({ id: 42, name: "web", api_token: "phc_test" }),
+      }) as unknown as typeof fetch
+
+    const result = await runBootstrap({
+      targetDir: dir,
+      services: {
+        sentry: {
+          enabled: true,
+          orgSlug: "acme",
+          projectName: "web",
+          platform: "javascript-nextjs",
+        },
+        posthog: {
+          enabled: true,
+          projectName: "web",
+          host: "https://us.i.posthog.com",
+        },
+      },
+      tokens: {
+        sentry: "sntrys_test",
+        posthog: "phx_test",
+      },
+      options: {
+        dryRun: false,
+        skipValidation: true,
+        walkthrough: false,
+        packageManager: "npm",
+      },
+    })
+
+    expect(result.failed).toContain("sentry")
+    expect(result.provisioned).toContain("posthog")
+    expect(result.failed).not.toContain("posthog")
+    expect(result.outcomes.find((o) => o.service === "sentry" && !o.success)?.details)
+      .toMatch(/Sentry API unavailable/)
+  })
 })
 
 describe("ui helpers", () => {

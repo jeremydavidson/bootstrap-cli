@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs"
 import { resolve } from "node:path"
+import { pathToFileURL } from "node:url"
 
 import * as p from "@clack/prompts"
 import { Command } from "commander"
@@ -206,9 +207,18 @@ export async function main(argv = process.argv): Promise<void> {
         const result = await runBootstrap(config)
         await maybeSaveConfig(config, result.secretsByService, !nonInteractive)
 
-        const failed = result.validation.filter((v) => !v.success)
-        if (failed.length > 0) {
-          p.outro(pc.yellow(`Completed with ${failed.length} validation failure(s)`))
+        if (result.failed.length > 0) {
+          const reasons = result.outcomes
+            .filter((outcome) => !outcome.success)
+            .map((outcome) => `${outcome.service} (${outcome.stage}): ${outcome.details}`)
+          for (const reason of reasons) {
+            logger.error(reason)
+          }
+          p.outro(
+            pc.yellow(
+              `Completed with ${result.failed.length} failed integration(s); ${result.provisioned.length} succeeded`,
+            ),
+          )
           process.exitCode = 1
           return
         }
@@ -224,8 +234,6 @@ export async function main(argv = process.argv): Promise<void> {
 
   await program.parseAsync(argv)
 }
-
-import { pathToFileURL } from "node:url"
 
 const isDirectRun =
   process.argv[1] !== undefined

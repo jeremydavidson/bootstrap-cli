@@ -6,20 +6,39 @@ import {
   getAdapter,
   getEnabledServiceIds,
 } from "../adapters/index.js"
-import type { ServiceId } from "../config/schema.js"
-import type { BootstrapConfig } from "../config/schema.js"
+import type { BootstrapConfig, ServiceId } from "../config/schema.js"
 import { logger } from "../ui/logger.js"
 import { renderWalkthrough } from "../ui/walkthrough.js"
 import { installPackages } from "./installer.js"
 
+export type IntegrationStage =
+  | "provision"
+  | "inject"
+  | "validate"
+  | "walkthrough"
+
+export interface IntegrationOutcome {
+  service: ServiceId
+  stage: IntegrationStage
+  success: boolean
+  details: string
+}
+
 export interface RunnerResult {
   provisioned: ServiceId[]
+  failed: ServiceId[]
+  outcomes: IntegrationOutcome[]
   validation: Array<{ service: ServiceId; success: boolean; details: string }>
   secretsByService: Record<string, Record<string, unknown>>
 }
 
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
+}
+
 /**
  * Orchestrates provision → inject → validate → walkthrough for enabled services.
+ * Failures are recorded per service; remaining services continue.
  */
 export async function runBootstrap(
   config: BootstrapConfig,
@@ -39,41 +58,83 @@ export async function runBootstrap(
 
   const secretsByService: Record<string, Record<string, unknown>> = {}
   const packages: string[] = []
+  const outcomes: IntegrationOutcome[] = []
+  const provisioned: ServiceId[] = []
+  const failed = new Set<ServiceId>()
+
+  function recordFailure(
+    id: ServiceId,
+    name: string,
+    stage: IntegrationStage,
+    details: string,
+  ): void {
+    failed.add(id)
+    outcomes.push({ service: id, stage, success: false, details })
+    logger.error(`${name} ${stage} failed: ${details}`)
+    logger.warn("Continuing with remaining integrations…")
+  }
+
+  function recordSuccess(
+    id: ServiceId,
+    stage: IntegrationStage,
+    details: string,
+  ): void {
+    outcomes.push({ service: id, stage, success: true, details })
+  }
 
   logger.step(2, 5, "Provisioning resources…")
   for (const id of enabled) {
     const adapter = getAdapter(id)
     const serviceConfig = config.services[id]
     if (!serviceConfig) {
+      recordFailure(id, id, "provision", "Service config missing from bootstrap config")
       continue
     }
+
     const token = tokens[id]
     if (!token) {
-      throw new Error(`Missing master token for service "${id}"`)
+      recordFailure(id, adapter.name, "provision", `Missing master token for service "${id}"`)
+      continue
     }
 
     if (dryRun) {
       logger.info(`[dry-run] Would provision ${adapter.name}`)
       secretsByService[id] = { dryRun: true }
       packages.push(...adapter.packages)
+      provisioned.push(id)
+      recordSuccess(id, "provision", "dry-run skipped live provisioning")
       continue
     }
 
-    const secrets = await adapter.provision(serviceConfig, token)
-    secretsByService[id] = secrets as Record<string, unknown>
-    packages.push(...adapter.packages)
-    logger.success(`Provisioned ${adapter.name}`)
+    try {
+      const secrets = await adapter.provision(serviceConfig, token)
+      secretsByService[id] = secrets as Record<string, unknown>
+      packages.push(...adapter.packages)
+      provisioned.push(id)
+      recordSuccess(id, "provision", "Provisioned successfully")
+      logger.success(`Provisioned ${adapter.name}`)
+    } catch (error) {
+      recordFailure(id, adapter.name, "provision", errorMessage(error))
+    }
   }
 
   logger.step(3, 5, "Installing dependencies and injecting code…")
-  await installPackages(
-    targetDir,
-    packages,
-    config.options.packageManager,
-    dryRun,
-  )
+  try {
+    await installPackages(
+      targetDir,
+      packages,
+      config.options.packageManager,
+      dryRun,
+    )
+  } catch (error) {
+    logger.error(`Dependency install failed: ${errorMessage(error)}`)
+    logger.warn("Continuing with code injection for provisioned services…")
+  }
 
   for (const id of enabled) {
+    if (failed.has(id) && !secretsByService[id]) {
+      continue
+    }
     const adapter = getAdapter(id)
     const serviceConfig = config.services[id]
     const secrets = secretsByService[id]
@@ -82,10 +143,16 @@ export async function runBootstrap(
     }
     if (dryRun) {
       logger.info(`[dry-run] Would inject code for ${adapter.name}`)
+      recordSuccess(id, "inject", "dry-run skipped code injection")
       continue
     }
-    await adapter.injectCode(targetDir, secrets, serviceConfig)
-    logger.success(`Injected ${adapter.name} into codebase`)
+    try {
+      await adapter.injectCode(targetDir, secrets, serviceConfig)
+      recordSuccess(id, "inject", "Injected into codebase")
+      logger.success(`Injected ${adapter.name} into codebase`)
+    } catch (error) {
+      recordFailure(id, adapter.name, "inject", errorMessage(error))
+    }
   }
 
   const validation: RunnerResult["validation"] = []
@@ -102,28 +169,48 @@ export async function runBootstrap(
       const adapter = getAdapter(id)
       const serviceConfig = config.services[id]
       const secrets = secretsByService[id]
-      if (!serviceConfig || !secrets) {
+      if (!serviceConfig || !secrets || failed.has(id)) {
+        if (failed.has(id) && !validation.some((v) => v.service === id)) {
+          const prior = outcomes.find((o) => o.service === id && !o.success)
+          validation.push({
+            service: id,
+            success: false,
+            details: prior?.details ?? `Skipped validation after ${prior?.stage ?? "earlier"} failure`,
+          })
+        }
         continue
       }
-      const result = await adapter.validate(secrets, serviceConfig)
-      validation.push({
-        service: id,
-        success: result.success,
-        details: result.details,
-      })
-      if (result.success) {
-        logger.success(`${adapter.name}: ${result.details}`)
-      } else {
-        logger.error(`${adapter.name}: ${result.details}`)
+
+      try {
+        const result = await adapter.validate(secrets, serviceConfig)
+        validation.push({
+          service: id,
+          success: result.success,
+          details: result.details,
+        })
+        if (result.success) {
+          recordSuccess(id, "validate", result.details)
+          logger.success(`${adapter.name}: ${result.details}`)
+        } else {
+          recordFailure(id, adapter.name, "validate", result.details)
+        }
+      } catch (error) {
+        const details = errorMessage(error)
+        validation.push({ service: id, success: false, details })
+        recordFailure(id, adapter.name, "validate", details)
       }
     }
 
     logger.table(
-      validation.map((v) => ({
-        Service: v.service,
-        Status: v.success ? "PASS" : "FAIL",
-        Details: v.details.slice(0, 60),
-      })),
+      enabled.map((id) => {
+        const row = validation.find((v) => v.service === id)
+        const prior = outcomes.find((o) => o.service === id && !o.success)
+        return {
+          Service: id,
+          Status: row?.success ? "PASS" : "FAIL",
+          Details: (row?.details ?? prior?.details ?? "No result").slice(0, 60),
+        }
+      }),
     )
   }
 
@@ -131,6 +218,9 @@ export async function runBootstrap(
     logger.step(5, 5, "Collecting live walkthrough data…")
     const entries = []
     for (const id of enabled) {
+      if (failed.has(id) || !secretsByService[id]) {
+        continue
+      }
       const adapter = getAdapter(id)
       const serviceConfig = config.services[id]
       const secrets = secretsByService[id]
@@ -140,12 +230,17 @@ export async function runBootstrap(
       try {
         const data = await adapter.getWalkthroughData(secrets, serviceConfig)
         entries.push({ service: adapter.name, data })
+        recordSuccess(id, "walkthrough", "Walkthrough data collected")
       } catch (error) {
         logger.warn(
-          `Walkthrough failed for ${adapter.name}: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
+          `Walkthrough failed for ${adapter.name}: ${errorMessage(error)}`,
         )
+        outcomes.push({
+          service: id,
+          stage: "walkthrough",
+          success: false,
+          details: errorMessage(error),
+        })
       }
     }
     renderWalkthrough(entries)
@@ -153,8 +248,28 @@ export async function runBootstrap(
     logger.step(5, 5, "Walkthrough skipped")
   }
 
+  const failedServices = [...failed]
+  if (failedServices.length > 0) {
+    logger.warn(
+      `Finished with ${failedServices.length} failed integration(s): ${failedServices.join(", ")}`,
+    )
+    logger.table(
+      outcomes
+        .filter((o) => !o.success)
+        .map((o) => ({
+          Service: o.service,
+          Stage: o.stage,
+          Reason: o.details.slice(0, 70),
+        })),
+    )
+  } else {
+    logger.success("All selected integrations completed successfully")
+  }
+
   return {
-    provisioned: enabled,
+    provisioned,
+    failed: failedServices,
+    outcomes,
     validation,
     secretsByService,
   }

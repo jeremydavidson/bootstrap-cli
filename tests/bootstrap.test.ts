@@ -429,25 +429,38 @@ describe("runBootstrap dry-run pipeline", () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it("fails when a required master token is missing", async () => {
-    await expect(
-      runBootstrap({
-        targetDir: "/tmp",
-        services: {
-          sentry: {
-            enabled: true,
-            orgSlug: "acme",
-            projectName: "web",
-            platform: "javascript-nextjs",
-          },
+  it("records a missing master token and continues to other services", async () => {
+    const result = await runBootstrap({
+      targetDir: "/tmp",
+      services: {
+        sentry: {
+          enabled: true,
+          orgSlug: "acme",
+          projectName: "web",
+          platform: "javascript-nextjs",
         },
-        tokens: {},
-        options: {
-          dryRun: true,
-          skipValidation: true,
-          walkthrough: false,
+        posthog: {
+          enabled: true,
+          projectName: "web",
+          host: "https://us.i.posthog.com",
         },
-      }),
-    ).rejects.toThrow(/Missing master token/)
+      },
+      tokens: {
+        posthog: "phx_test",
+      },
+      options: {
+        dryRun: true,
+        skipValidation: true,
+        walkthrough: false,
+      },
+    })
+
+    expect(result.failed).toEqual(["sentry"])
+    expect(result.provisioned).toEqual(["posthog"])
+    expect(result.outcomes.some((o) =>
+      o.service === "sentry"
+      && !o.success
+      && /Missing master token/.test(o.details),
+    )).toBe(true)
   })
 })
