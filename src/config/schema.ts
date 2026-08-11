@@ -24,15 +24,19 @@ export type ServiceId = z.infer<typeof ServiceIdSchema>
 
 export const SentryServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("create"),
   orgSlug: z.string().min(1),
   teamSlug: z.string().min(1).optional(),
   projectName: z.string().min(1),
+  projectSlug: z.string().min(1).optional(),
   platform: z.enum(["javascript-nextjs", "javascript", "node"]).default("javascript-nextjs"),
 })
 
 export const PostHogServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("create"),
   projectName: z.string().min(1),
+  existingProjectId: z.union([z.string(), z.number()]).optional(),
   host: z.string().url().default("https://us.i.posthog.com"),
 })
 

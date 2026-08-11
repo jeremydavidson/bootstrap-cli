@@ -237,19 +237,40 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
     config: BrevoAdapterConfig,
     masterToken: string,
   ): Promise<BrevoSecrets> {
+    const apiKey = masterToken.trim()
+    if (!apiKey.startsWith("xkeysib-")) {
+      throw new Error(
+        "Brevo rejected this key format. Use an API key from"
+        + " https://app.brevo.com/settings/keys/api (starts with xkeysib-)."
+        + " SMTP keys / partner keys are not valid for the REST API.",
+      )
+    }
+
     logger.info(`Onboarding Brevo domain "${config.domain}"…`)
 
-    const created = await fetchJson<z.infer<typeof BrevoCreateDomainSchema>>(
-      "https://api.brevo.com/v3/senders/domains",
-      {
-        method: "POST",
-        headers: brevoHeaders(masterToken),
-        body: {
-          name: config.domain,
+    let created: z.infer<typeof BrevoCreateDomainSchema>
+    try {
+      created = await fetchJson<z.infer<typeof BrevoCreateDomainSchema>>(
+        "https://api.brevo.com/v3/senders/domains",
+        {
+          method: "POST",
+          headers: brevoHeaders(apiKey),
+          body: {
+            name: config.domain,
+          },
+          schema: BrevoCreateDomainSchema,
         },
-        schema: BrevoCreateDomainSchema,
-      },
-    )
+      )
+    } catch (error) {
+      if (error instanceof Error && /401|unauthorized|Key not found/i.test(error.message)) {
+        throw new Error(
+          `${error.message} — Brevo API key is invalid or revoked.`
+          + " Create a new key under SMTP & API → API keys"
+          + " (not the SMTP login/password pair).",
+        )
+      }
+      throw error
+    }
 
     let dnsRecords = toDnsRecords(created.dns_records)
     let verified = false
@@ -259,7 +280,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
       const detail = await fetchJson<z.infer<typeof BrevoDomainConfigSchema>>(
         `https://api.brevo.com/v3/senders/domains/${encodeURIComponent(config.domain)}`,
         {
-          headers: brevoHeaders(masterToken),
+          headers: brevoHeaders(apiKey),
           schema: BrevoDomainConfigSchema,
         },
       )
@@ -289,14 +310,15 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
           `https://api.brevo.com/v3/senders/domains/${encodeURIComponent(config.domain)}/authenticate`,
           {
             method: "PUT",
-            headers: brevoHeaders(masterToken),
+            headers: brevoHeaders(apiKey),
           },
         )
         authenticated = true
         logger.success(`Authenticated Brevo domain ${config.domain}`)
       } catch (error) {
         logger.warn(
-          `Brevo authenticate deferred (add DNS first): ${error instanceof Error ? error.message : String(error)
+          `Brevo authenticate deferred (add DNS first): ${
+            error instanceof Error ? error.message : String(error)
           }`,
         )
       }
@@ -309,7 +331,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
         "https://api.brevo.com/v3/senders",
         {
           method: "POST",
-          headers: brevoHeaders(masterToken),
+          headers: brevoHeaders(apiKey),
           body: {
             name: config.fromName,
             email: fromEmail,
@@ -321,7 +343,8 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
       logger.success(`Created Brevo sender ${fromEmail}`)
     } catch (error) {
       logger.warn(
-        `Brevo sender creation skipped: ${error instanceof Error ? error.message : String(error)
+        `Brevo sender creation skipped: ${
+          error instanceof Error ? error.message : String(error)
         }`,
       )
     }
@@ -329,7 +352,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
     logger.success(`Brevo domain onboarded: ${created.domain_name}`)
 
     return {
-      apiKey: masterToken,
+      apiKey,
       domainId: String(created.id),
       domainName: created.domain_name,
       authenticated,

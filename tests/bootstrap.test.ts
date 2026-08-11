@@ -227,6 +227,7 @@ describe("SentryAdapter", () => {
     const secrets = await adapter.provision(
       {
         enabled: true,
+        mode: "create",
         orgSlug: "acme",
         projectName: "web",
         platform: "javascript-nextjs",
@@ -236,6 +237,38 @@ describe("SentryAdapter", () => {
 
     expect(secrets.dsn).toContain("ingest.sentry.io")
     expect(secrets.projectSlug).toBe("web")
+  })
+
+  it("uses an existing project when mode is existing", async () => {
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ id: "9", slug: "setup-next", name: "setup-next" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify([
+            { dsn: { public: "https://abc@o123.ingest.sentry.io/9" } },
+          ]),
+      }) as unknown as typeof fetch
+
+    const adapter = new SentryAdapter()
+    const secrets = await adapter.provision(
+      {
+        enabled: true,
+        mode: "existing",
+        orgSlug: "acme",
+        projectName: "setup-next",
+        projectSlug: "setup-next",
+        platform: "javascript-nextjs",
+      },
+      "sntrys_token",
+    )
+    expect(secrets.projectSlug).toBe("setup-next")
+    expect(secrets.dsn).toContain("/9")
   })
 
   it("builds a valid ingest envelope", () => {
@@ -260,6 +293,7 @@ describe("SentryAdapter", () => {
       },
       {
         enabled: true,
+        mode: "create",
         orgSlug: "acme",
         projectName: "web",
         platform: "javascript-nextjs",
@@ -291,6 +325,7 @@ describe("PostHogAdapter", () => {
     const secrets = await adapter.provision(
       {
         enabled: true,
+        mode: "create",
         projectName: "web",
         host: "https://us.i.posthog.com",
       },
@@ -300,10 +335,66 @@ describe("PostHogAdapter", () => {
 
     const result = await adapter.validate(secrets, {
       enabled: true,
+      mode: "create",
       projectName: "web",
       host: "https://us.i.posthog.com",
     })
     expect(result.success).toBe(true)
+  })
+
+  it("uses an existing project when mode is existing", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ id: 319386, name: "Default project", api_token: "phc_existing" }),
+    }) as unknown as typeof fetch
+
+    const adapter = new PostHogAdapter()
+    const secrets = await adapter.provision(
+      {
+        enabled: true,
+        mode: "existing",
+        projectName: "Default project",
+        existingProjectId: "319386",
+        host: "https://us.i.posthog.com",
+      },
+      "phx_personal",
+    )
+    expect(secrets.projectId).toBe("319386")
+    expect(secrets.apiKey).toBe("phc_existing")
+  })
+
+  it("falls back to the sole existing project when create hits plan limits", async () => {
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: false,
+        status: 403,
+        text: async () =>
+          JSON.stringify({
+            type: "authentication_error",
+            code: "permission_denied",
+            detail: "You have reached the maximum limit of allowed projects for your current plan.",
+          }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify([{ id: 1, name: "Default project", api_token: "phc_only" }]),
+      }) as unknown as typeof fetch
+
+    const adapter = new PostHogAdapter()
+    const secrets = await adapter.provision(
+      {
+        enabled: true,
+        mode: "create",
+        projectName: "another",
+        host: "https://us.i.posthog.com",
+      },
+      "phx_personal",
+    )
+    expect(secrets.projectId).toBe("1")
+    expect(secrets.apiKey).toBe("phc_only")
   })
 })
 

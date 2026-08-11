@@ -573,9 +573,25 @@ describe("runner persistence and full pipeline", () => {
 
     saveBootstrapSecrets(secretsPath, {
       sentry: { dsn: "https://x@o.ingest.sentry.io/1", projectId: "1" },
+    }, {
+      tokens: {
+        sentry: "sntrys_secret",
+        posthog: "phx_secret",
+      },
+      outcomes: [
+        {
+          service: "posthog",
+          stage: "provision",
+          success: false,
+          details: "plan limit",
+        },
+      ],
     })
     const secrets = readFileSync(secretsPath, "utf8")
+    expect(secrets).toContain("SENTRY_MASTER_TOKEN=sntrys_secret")
+    expect(secrets).toContain("POSTHOG_MASTER_TOKEN=phx_secret")
     expect(secrets).toContain("SENTRY_DSN=")
+    expect(secrets).toContain("# posthog (provision): plan limit")
   })
 
   it("provisions injects and validates with mocked APIs", async () => {

@@ -11,13 +11,15 @@ import {
   writeBoilerplate,
 } from "../engine/ast.js"
 import { upsertEnvVars } from "../engine/env.js"
-import { fetchJson } from "../engine/http.js"
+import { fetchJson, HttpError } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
 export const PostHogAdapterConfigSchema = z.object({
   enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("create"),
   projectName: z.string().min(1),
+  existingProjectId: z.union([z.string(), z.number()]).optional(),
   host: z.string().url().default("https://us.i.posthog.com"),
 })
 
@@ -36,6 +38,39 @@ const PostHogProjectSchema = z.object({
   api_token: z.string().optional(),
 })
 
+const PostHogProjectListSchema = z.union([
+  z.array(PostHogProjectSchema),
+  z.object({
+    results: z.array(PostHogProjectSchema).optional(),
+  }),
+])
+
+function appHostFromIngest(host: string): string {
+  return host.includes("eu")
+    ? "https://eu.posthog.com"
+    : "https://us.posthog.com"
+}
+
+function enrichPostHogError(error: unknown): Error {
+  if (!(error instanceof HttpError)) {
+    return error instanceof Error ? error : new Error(String(error))
+  }
+  if (error.status === 403 && /maximum limit of allowed projects/i.test(error.body)) {
+    return new Error(
+      `${error.message} — Free/hobby PostHog plans typically allow one project.`
+      + " Re-run and choose \"Use existing project\" (often \"Default project\"),"
+      + " then enter that project ID.",
+    )
+  }
+  if (error.status === 401 || error.status === 403) {
+    return new Error(
+      `${error.message} — Use a Personal API Key (phx_…) from`
+      + " PostHog → Settings → Personal API Keys, not the project write key (phc_…).",
+    )
+  }
+  return error
+}
+
 export class PostHogAdapter
 implements ServiceAdapter<PostHogAdapterConfig, PostHogSecrets> {
   readonly id = "posthog"
@@ -45,14 +80,20 @@ implements ServiceAdapter<PostHogAdapterConfig, PostHogSecrets> {
 
   async promptOptions(): Promise<PostHogAdapterConfig> {
     const { text, select } = await import("@clack/prompts")
-    const projectName = await text({
-      message: "PostHog project name",
-      placeholder: "my-app",
-      validate: (v) => (v && v.length > 0 ? undefined : "Required"),
+    const mode = await select({
+      message: "PostHog project setup",
+      options: [
+        {
+          value: "existing",
+          label: "Use existing project (recommended on free plan / Default project)",
+        },
+        { value: "create", label: "Create a new project" },
+      ],
     })
-    if (typeof projectName !== "string") {
+    if (typeof mode !== "string") {
       throw new Error("Cancelled")
     }
+
     const hostChoice = await select({
       message: "PostHog cloud region",
       options: [
@@ -63,8 +104,42 @@ implements ServiceAdapter<PostHogAdapterConfig, PostHogSecrets> {
     if (typeof hostChoice !== "string") {
       throw new Error("Cancelled")
     }
+
+    if (mode === "existing") {
+      const existingProjectId = await text({
+        message: "Existing PostHog project ID (Settings → Project; often a number)",
+        placeholder: "12345",
+        validate: (v) => (v && v.length > 0 ? undefined : "Required"),
+      })
+      if (typeof existingProjectId !== "string") {
+        throw new Error("Cancelled")
+      }
+      const projectName = await text({
+        message: "Label for this project (for logs only)",
+        initialValue: "Default project",
+      })
+      return {
+        enabled: true,
+        mode: "existing",
+        projectName: typeof projectName === "string" && projectName.length > 0
+          ? projectName
+          : "Default project",
+        existingProjectId,
+        host: hostChoice,
+      }
+    }
+
+    const projectName = await text({
+      message: "New PostHog project name",
+      placeholder: "my-app",
+      validate: (v) => (v && v.length > 0 ? undefined : "Required"),
+    })
+    if (typeof projectName !== "string") {
+      throw new Error("Cancelled")
+    }
     return {
       enabled: true,
+      mode: "create",
       projectName,
       host: hostChoice,
     }
@@ -74,51 +149,152 @@ implements ServiceAdapter<PostHogAdapterConfig, PostHogSecrets> {
     config: PostHogAdapterConfig,
     masterToken: string,
   ): Promise<PostHogSecrets> {
-    logger.info(`Provisioning PostHog project "${config.projectName}"…`)
+    try {
+      if ((config.mode ?? "create") === "existing") {
+        return await this.provisionExisting(config, masterToken)
+      }
+      return await this.provisionCreate(config, masterToken)
+    } catch (error) {
+      throw enrichPostHogError(error)
+    }
+  }
 
-    const appHost = config.host.includes("eu")
-      ? "https://eu.posthog.com"
-      : "https://us.posthog.com"
-
-    const project = await fetchJson<z.infer<typeof PostHogProjectSchema>>(
-      `${appHost}/api/projects/`,
-      {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${masterToken}`,
-        },
-        body: {
-          name: config.projectName,
-        },
-        schema: PostHogProjectSchema,
-      },
-    )
-
-    let apiKey = project.api_token
-    if (!apiKey) {
-      const detail = await fetchJson<{ api_token: string }>(
-        `${appHost}/api/projects/${project.id}/`,
-        {
-          headers: {
-            Authorization: `Bearer ${masterToken}`,
-          },
-        },
-      )
-      apiKey = detail.api_token
+  private async provisionExisting(
+    config: PostHogAdapterConfig,
+    masterToken: string,
+  ): Promise<PostHogSecrets> {
+    const appHost = appHostFromIngest(config.host)
+    const projectId = config.existingProjectId
+    if (projectId === undefined || String(projectId).length === 0) {
+      throw new Error("existingProjectId is required when mode is \"existing\"")
     }
 
-    if (!apiKey) {
-      throw new Error("PostHog project created but api_token was missing")
-    }
+    logger.info(`Using existing PostHog project "${projectId}"…`)
+    const project = await this.fetchProject(appHost, String(projectId), masterToken)
+    const apiKey = await this.resolveApiToken(appHost, project, masterToken)
 
     logger.success(`PostHog project ready: ${project.id}`)
-
     return {
       apiKey,
       projectId: String(project.id),
       host: config.host,
       personalApiKey: masterToken,
     }
+  }
+
+  private async provisionCreate(
+    config: PostHogAdapterConfig,
+    masterToken: string,
+  ): Promise<PostHogSecrets> {
+    logger.info(`Provisioning PostHog project "${config.projectName}"…`)
+    const appHost = appHostFromIngest(config.host)
+
+    try {
+      const project = await fetchJson<z.infer<typeof PostHogProjectSchema>>(
+        `${appHost}/api/projects/`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${masterToken}`,
+          },
+          body: {
+            name: config.projectName,
+          },
+          schema: PostHogProjectSchema,
+        },
+      )
+      const apiKey = await this.resolveApiToken(appHost, project, masterToken)
+      logger.success(`PostHog project ready: ${project.id}`)
+      return {
+        apiKey,
+        projectId: String(project.id),
+        host: config.host,
+        personalApiKey: masterToken,
+      }
+    } catch (error) {
+      if (
+        error instanceof HttpError
+        && error.status === 403
+        && /maximum limit of allowed projects/i.test(error.body)
+      ) {
+        logger.warn(
+          "PostHog plan cannot create another project; listing existing projects…",
+        )
+        const existing = await this.listProjects(appHost, masterToken)
+        if (existing.length === 1 && existing[0]) {
+          const only = existing[0]
+          logger.info(`Falling back to sole PostHog project ${only.id} (${only.name})`)
+          const apiKey = await this.resolveApiToken(appHost, only, masterToken)
+          return {
+            apiKey,
+            projectId: String(only.id),
+            host: config.host,
+            personalApiKey: masterToken,
+          }
+        }
+        if (existing.length > 1) {
+          const summary = existing
+            .slice(0, 8)
+            .map((p) => `${p.id}=${p.name}`)
+            .join(", ")
+          throw new Error(
+            `Cannot create another PostHog project. Existing projects: ${summary}.`
+            + " Re-run with mode \"existing\" and pick a project ID.",
+          )
+        }
+      }
+      throw error
+    }
+  }
+
+  private async listProjects(
+    appHost: string,
+    masterToken: string,
+  ): Promise<Array<z.infer<typeof PostHogProjectSchema>>> {
+    const payload = await fetchJson<z.infer<typeof PostHogProjectListSchema>>(
+      `${appHost}/api/projects/`,
+      {
+        headers: {
+          Authorization: `Bearer ${masterToken}`,
+        },
+        schema: PostHogProjectListSchema,
+      },
+    )
+    if (Array.isArray(payload)) {
+      return payload
+    }
+    return payload.results ?? []
+  }
+
+  private async fetchProject(
+    appHost: string,
+    projectId: string,
+    masterToken: string,
+  ): Promise<z.infer<typeof PostHogProjectSchema>> {
+    return fetchJson<z.infer<typeof PostHogProjectSchema>>(
+      `${appHost}/api/projects/${projectId}/`,
+      {
+        headers: {
+          Authorization: `Bearer ${masterToken}`,
+        },
+        schema: PostHogProjectSchema,
+      },
+    )
+  }
+
+  private async resolveApiToken(
+    appHost: string,
+    project: z.infer<typeof PostHogProjectSchema>,
+    masterToken: string,
+  ): Promise<string> {
+    if (project.api_token) {
+      return project.api_token
+    }
+    const detail = await this.fetchProject(appHost, String(project.id), masterToken)
+    if (!detail.api_token) {
+      throw new Error(`PostHog project ${project.id} is missing api_token`)
+    }
+    return detail.api_token
   }
 
   async injectCode(
@@ -131,6 +307,7 @@ implements ServiceAdapter<PostHogAdapterConfig, PostHogSecrets> {
       NEXT_PUBLIC_POSTHOG_HOST: secrets.host,
       POSTHOG_API_KEY: secrets.apiKey,
       POSTHOG_HOST: secrets.host,
+      POSTHOG_PROJECT_ID: secrets.projectId,
     })
 
     writeBoilerplate(
@@ -233,10 +410,7 @@ export function PostHogProvider({ children }: { children: ReactNode }) {
     secrets: PostHogSecrets,
     _config: PostHogAdapterConfig,
   ): Promise<WalkthroughData> {
-    const appHost = secrets.host.includes("eu")
-      ? "https://eu.posthog.com"
-      : "https://us.posthog.com"
-
+    const appHost = appHostFromIngest(secrets.host)
     const project = await fetchJson<{ name: string; id: number | string }>(
       `${appHost}/api/projects/${secrets.projectId}/`,
       {

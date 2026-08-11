@@ -30,6 +30,15 @@ interface CliOptions {
   walkthrough?: boolean
 }
 
+const TOKEN_HINTS: Partial<Record<ServiceId, string>> = {
+  sentry: "User/Org Auth Token with project:read (project:write to create)",
+  posthog: "Personal API Key (phx_…), not project key phc_…",
+  resend: "Resend API key (re_…)",
+  brevo: "Brevo API key (xkeysib-…) from SMTP & API → API keys",
+  betterstack: "Better Stack Uptime API token",
+  turso: "Turso API token",
+}
+
 async function promptInteractiveConfig(
   options: CliOptions,
 ): Promise<BootstrapConfig> {
@@ -73,8 +82,11 @@ async function promptInteractiveConfig(
     const serviceConfig = await adapter.promptOptions()
     services[id] = serviceConfig
 
+    const hint = TOKEN_HINTS[id]
     const token = await p.password({
-      message: `${adapter.name} master / org API token`,
+      message: hint
+        ? `${adapter.name} token (${hint})`
+        : `${adapter.name} master / org API token`,
       validate: (v) => (v && v.length > 0 ? undefined : "Required"),
     })
     if (p.isCancel(token)) {
@@ -136,6 +148,7 @@ async function maybeSaveConfig(
   config: BootstrapConfig,
   secretsByService: Record<string, Record<string, unknown>>,
   interactive: boolean,
+  outcomes: Array<{ service: string; stage: string; success: boolean; details: string }> = [],
 ): Promise<void> {
   if (!interactive) {
     return
@@ -157,10 +170,16 @@ async function maybeSaveConfig(
   const configPath = resolve(config.targetDir, "bootstrap.config.json")
   saveBootstrapConfig(configPath, config, includeTokens)
 
-  if (!includeTokens) {
-    const secretsPath = resolve(config.targetDir, ".env.bootstrap")
-    saveBootstrapSecrets(secretsPath, secretsByService)
-  }
+  const secretsPath = resolve(config.targetDir, ".env.bootstrap")
+  saveBootstrapSecrets(secretsPath, secretsByService, {
+    tokens: includeTokens ? undefined : config.tokens,
+    outcomes: outcomes.map((o) => ({
+      service: o.service as ServiceId,
+      stage: o.stage as "provision" | "inject" | "validate" | "walkthrough",
+      success: o.success,
+      details: o.details,
+    })),
+  })
 
   console.log("")
   logger.info("Re-run non-interactively with:")
@@ -207,7 +226,12 @@ export async function main(argv = process.argv): Promise<void> {
         }
 
         const result = await runBootstrap(config)
-        await maybeSaveConfig(config, result.secretsByService, !nonInteractive)
+        await maybeSaveConfig(
+          config,
+          result.secretsByService,
+          !nonInteractive,
+          result.outcomes,
+        )
 
         if (result.failed.length > 0) {
           const reasons = result.outcomes
