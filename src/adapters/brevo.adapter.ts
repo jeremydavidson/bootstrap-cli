@@ -17,9 +17,10 @@ export const BrevoAdapterConfigSchema = z.object({
   fromName: z.string().min(1).default("Bootstrap"),
   testEmail: z.string().email().optional(),
   /**
-   * Attempt domain authentication after create (succeeds only once DNS is live).
+   * When true, authenticate immediately. When false, skip.
+   * When omitted in interactive runs, prompt after DNS instructions are shown.
    */
-  attemptAuthenticate: z.boolean().default(false),
+  attemptAuthenticate: z.boolean().optional(),
 })
 
 export type BrevoAdapterConfig = z.infer<typeof BrevoAdapterConfigSchema>
@@ -29,6 +30,57 @@ export interface BrevoDnsRecord {
   hostName: string
   value: string
   status: boolean
+}
+
+/**
+ * Formats Brevo DNS records as copy/paste-friendly instructions for DNS providers.
+ */
+export function formatBrevoDnsInstructions(
+  domain: string,
+  records: BrevoDnsRecord[],
+): string {
+  const lines: string[] = [
+    `Brevo DNS records for ${domain}`,
+    "Add each record at your DNS provider (Cloudflare, Route53, Namecheap, etc.).",
+    "Host \"@\" means the zone apex (root of the domain).",
+    "",
+  ]
+
+  if (records.length === 0) {
+    lines.push("No DNS records were returned. Check https://app.brevo.com/senders/domains")
+    return lines.join("\n")
+  }
+
+  for (const [index, record] of records.entries()) {
+    const host = normalizeDnsHost(record.hostName, domain)
+    lines.push(`--- Record ${index + 1} ---`)
+    lines.push(`Type:  ${record.type}`)
+    lines.push(`Host:  ${host}`)
+    lines.push(`Value: ${record.value}`)
+    lines.push("TTL:   3600 (or Auto)")
+    lines.push("")
+    lines.push("Copy-paste row:")
+    lines.push(`${record.type}\t${host}\t${record.value}`)
+    lines.push("")
+  }
+
+  lines.push("After DNS propagates, authenticate the domain in Brevo or re-run with attemptAuthenticate: true.")
+  return lines.join("\n")
+}
+
+function normalizeDnsHost(hostName: string, domain: string): string {
+  const trimmed = hostName.trim()
+  if (trimmed === "" || trimmed === "@" || trimmed === domain) {
+    return "@"
+  }
+  const withoutTrailingDot = trimmed.replace(/\.$/, "")
+  if (withoutTrailingDot === domain || withoutTrailingDot.endsWith(`.${domain}`)) {
+    const relative = withoutTrailingDot === domain
+      ? "@"
+      : withoutTrailingDot.slice(0, -(domain.length + 1))
+    return relative.length > 0 ? relative : "@"
+  }
+  return withoutTrailingDot.replace(/\.$/, "") || "@"
 }
 
 export interface BrevoSecrets {
@@ -106,17 +158,45 @@ function brevoHeaders(apiKey: string): Record<string, string> {
 }
 
 /**
+ * Resolves whether to authenticate now.
+ * true/false from config win; otherwise prompt interactively after DNS is shown.
+ */
+async function resolveAttemptAuthenticate(
+  configured: boolean | undefined,
+  domain: string,
+): Promise<boolean> {
+  if (configured === true) {
+    return true
+  }
+  if (configured === false) {
+    return false
+  }
+  if (!process.stdin.isTTY) {
+    return false
+  }
+
+  const { confirm, isCancel } = await import("@clack/prompts")
+  const attemptAuthenticate = await confirm({
+    message: `DNS records for ${domain} are printed above (copy/paste into your DNS provider). Attempt domain authentication now? (requires DNS already configured)`,
+    initialValue: false,
+  })
+  if (isCancel(attemptAuthenticate)) {
+    throw new Error("Cancelled")
+  }
+  return Boolean(attemptAuthenticate)
+}
+
+/**
  * Brevo email adapter — unlimited custom domains under one account.
  */
-export class BrevoAdapter
-implements ServiceAdapter<BrevoAdapterConfig, BrevoSecrets> {
+export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSecrets> {
   readonly id = "brevo"
   readonly name = "Brevo"
   readonly category = "email" as const
   readonly packages = ["@getbrevo/brevo"]
 
   async promptOptions(): Promise<BrevoAdapterConfig> {
-    const { text, confirm } = await import("@clack/prompts")
+    const { text } = await import("@clack/prompts")
     const domain = await text({
       message: "Domain to onboard in Brevo (unlimited domains per account)",
       placeholder: "example.com",
@@ -137,13 +217,6 @@ implements ServiceAdapter<BrevoAdapterConfig, BrevoSecrets> {
       message: "Test email recipient (optional)",
       placeholder: "you@example.com",
     })
-    const attemptAuthenticate = await confirm({
-      message: "Attempt domain authentication now? (requires DNS already configured)",
-      initialValue: false,
-    })
-    if (typeof attemptAuthenticate === "symbol") {
-      throw new Error("Cancelled")
-    }
 
     return {
       enabled: true,
@@ -157,7 +230,6 @@ implements ServiceAdapter<BrevoAdapterConfig, BrevoSecrets> {
       testEmail: typeof testEmail === "string" && testEmail.includes("@")
         ? testEmail
         : undefined,
-      attemptAuthenticate: Boolean(attemptAuthenticate),
     }
   }
 
@@ -201,7 +273,17 @@ implements ServiceAdapter<BrevoAdapterConfig, BrevoSecrets> {
       logger.debug("Could not refresh Brevo domain configuration yet")
     }
 
-    if (config.attemptAuthenticate) {
+    const dnsInstructions = formatBrevoDnsInstructions(created.domain_name, dnsRecords)
+    console.log("")
+    console.log(dnsInstructions)
+    console.log("")
+
+    const shouldAuthenticate = await resolveAttemptAuthenticate(
+      config.attemptAuthenticate,
+      created.domain_name,
+    )
+
+    if (shouldAuthenticate) {
       try {
         await fetchJson(
           `https://api.brevo.com/v3/senders/domains/${encodeURIComponent(config.domain)}/authenticate`,
@@ -243,12 +325,6 @@ implements ServiceAdapter<BrevoAdapterConfig, BrevoSecrets> {
         `Brevo sender creation skipped: ${
           error instanceof Error ? error.message : String(error)
         }`,
-      )
-    }
-
-    for (const record of dnsRecords) {
-      logger.info(
-        `DNS ${record.type} ${record.hostName} → ${record.value.slice(0, 48)}${record.value.length > 48 ? "…" : ""}`,
       )
     }
 
@@ -337,14 +413,9 @@ export async function sendBootstrapEmail(to: string): Promise<string | undefined
       "lib/brevo-dns.md",
       `# Brevo domain DNS setup
 
-Domain: \`${secrets.domainName}\`
-
-Add these records at your DNS provider, then authenticate the domain in Brevo
-(Dashboard → Senders → Domains, or re-run bootstrap with \`attemptAuthenticate: true\`).
-
-${secrets.dnsRecords.map((r) =>
-    `- **${r.type}** \`${r.hostName}\` → \`${r.value}\` (configured: ${r.status})`,
-  ).join("\n") || "_No DNS records returned; check Brevo dashboard._"}
+\`\`\`text
+${formatBrevoDnsInstructions(secrets.domainName, secrets.dnsRecords)}
+\`\`\`
 
 Config snapshot: \`config/brevo-domain.json\`
 `,

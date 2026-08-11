@@ -49,7 +49,7 @@ export const BrevoServiceConfigSchema = z.object({
   fromEmail: z.string().email().optional(),
   fromName: z.string().min(1).default("Bootstrap"),
   testEmail: z.string().email().optional(),
-  attemptAuthenticate: z.boolean().default(false),
+  attemptAuthenticate: z.boolean().optional(),
 })
 
 export const BetterStackServiceConfigSchema = z.object({

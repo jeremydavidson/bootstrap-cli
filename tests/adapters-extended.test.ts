@@ -243,6 +243,31 @@ describe("Resend validate inject walkthrough", () => {
 })
 
 describe("Brevo domain onboarding", () => {
+  it("formats DNS records for copy/paste", async () => {
+    const { formatBrevoDnsInstructions } = await import("../src/adapters/brevo.adapter.js")
+    const text = formatBrevoDnsInstructions("example.com", [
+      {
+        type: "TXT",
+        hostName: "",
+        value: "brevo-code:abc123",
+        status: false,
+      },
+      {
+        type: "TXT",
+        hostName: "mail._domainkey.",
+        value: "k=rsa;p=TESTKEY",
+        status: false,
+      },
+    ])
+    expect(text).toContain("Brevo DNS records for example.com")
+    expect(text).toContain("Type:  TXT")
+    expect(text).toContain("Host:  @")
+    expect(text).toContain("Value: brevo-code:abc123")
+    expect(text).toContain("TXT\t@\tbrevo-code:abc123")
+    expect(text).toContain("Host:  mail._domainkey")
+    expect(text).toContain("TXT\tmail._domainkey\tk=rsa;p=TESTKEY")
+  })
+
   it("provisions a domain, writes DNS config, and validates pending auth", async () => {
     globalThis.fetch = vi.fn()
       .mockResolvedValueOnce({
