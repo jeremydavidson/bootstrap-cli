@@ -72,7 +72,7 @@ function enrichPostHogError(error: unknown): Error {
 }
 
 export class PostHogAdapter
-implements ServiceAdapter<PostHogAdapterConfig, PostHogSecrets> {
+  implements ServiceAdapter<PostHogAdapterConfig, PostHogSecrets> {
   readonly id = "posthog"
   readonly name = "PostHog"
   readonly category = "analytics" as const

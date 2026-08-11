@@ -83,9 +83,9 @@ function enrichSentryError(error: unknown, mode: "create" | "existing"): Error {
       `${error.message} — Token authenticated but lacks permission.`
       + (mode === "create"
         ? " Creating projects needs project:write (and often a team slug)."
-          + " Prefer \"Use existing project\" if the project already exists,"
-          + " or create a token at Settings → Auth Tokens / Developer Settings"
-          + " with project:write + org:read."
+        + " Prefer \"Use existing project\" if the project already exists,"
+        + " or create a token at Settings → Auth Tokens / Developer Settings"
+        + " with project:write + org:read."
         : " Reading project keys needs project:read on that org/project."),
     )
   }
@@ -93,7 +93,7 @@ function enrichSentryError(error: unknown, mode: "create" | "existing"): Error {
 }
 
 export class SentryAdapter
-implements ServiceAdapter<SentryAdapterConfig, SentrySecrets> {
+  implements ServiceAdapter<SentryAdapterConfig, SentrySecrets> {
   readonly id = "sentry"
   readonly name = "Sentry"
   readonly category = "observability" as const
