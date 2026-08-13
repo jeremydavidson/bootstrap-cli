@@ -322,8 +322,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
         logger.success(`Authenticated Brevo domain ${config.domain}`)
       } catch (error) {
         logger.warn(
-          `Brevo authenticate deferred (add DNS first): ${
-            error instanceof Error ? error.message : String(error)
+          `Brevo authenticate deferred (add DNS first): ${error instanceof Error ? error.message : String(error)
           }`,
         )
       }
@@ -474,8 +473,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
         }
       }
       logger.warn(
-        `Brevo sender ${fromEmail} could not be created: ${
-          error instanceof Error ? error.message : String(error)
+        `Brevo sender ${fromEmail} could not be created: ${error instanceof Error ? error.message : String(error)
         }`,
       )
       return undefined
