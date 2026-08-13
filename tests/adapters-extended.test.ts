@@ -273,6 +273,11 @@ describe("Brevo domain onboarding", () => {
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
+        text: async () => JSON.stringify({ domains: [] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
         text: async () => JSON.stringify({
           id: 99,
           domain_name: "example.com",
@@ -330,8 +335,13 @@ describe("Brevo domain onboarding", () => {
       })
       .mockResolvedValueOnce({
         ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ senders: [] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
         status: 201,
-        text: async () => JSON.stringify({ id: 7 }),
+        text: async () => JSON.stringify({ id: 7, email: "hello@example.com" }),
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -394,16 +404,81 @@ describe("Brevo domain onboarding", () => {
     expect(walkthrough.resourceName).toBe("example.com")
     expect(walkthrough.liveStatus.authenticated).toBe(true)
   })
+
+  it("reuses an existing Brevo domain and sender instead of failing on duplicates", async () => {
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          domains: [{ id: 99, domain_name: "hnvy.com", verified: true, authenticated: false }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          domain: "hnvy.com",
+          verified: true,
+          authenticated: false,
+          dns_records: {
+            brevo_code: {
+              type: "TXT",
+              host_name: "",
+              value: "brevo-code:abc",
+              status: true,
+            },
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          domain: "hnvy.com",
+          verified: true,
+          authenticated: false,
+          dns_records: {
+            brevo_code: {
+              type: "TXT",
+              host_name: "",
+              value: "brevo-code:abc",
+              status: true,
+            },
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          senders: [{ id: 12, email: "hello@hnvy.com", name: "HNVY Wind", active: true }],
+        }),
+      }) as unknown as typeof fetch
+
+    const { BrevoAdapter } = await import("../src/adapters/brevo.adapter.js")
+    const adapter = new BrevoAdapter()
+    const secrets = await adapter.provision(
+      {
+        enabled: true,
+        domain: "hnvy.com",
+        fromEmail: "hello@hnvy.com",
+        fromName: "HNVY Wind",
+        attemptAuthenticate: false,
+      },
+      "xkeysib-test",
+    )
+
+    expect(secrets.domainId).toBe("99")
+    expect(secrets.domainName).toBe("hnvy.com")
+    expect(secrets.senderId).toBe("12")
+    expect(secrets.fromEmail).toBe("hello@hnvy.com")
+  })
 })
 
 describe("Better Stack validate inject walkthrough", () => {
   it("pings the monitor URL and writes metadata", async () => {
     globalThis.fetch = vi.fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        text: async () => "ok",
-      })
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
@@ -414,6 +489,11 @@ describe("Better Stack validate inject walkthrough", () => {
               attributes: { status: "up", url: "https://example.com/health" },
             },
           }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => "ok",
       })
       .mockResolvedValueOnce({
         ok: true,
@@ -443,6 +523,7 @@ describe("Better Stack validate inject walkthrough", () => {
 
     const validation = await adapter.validate(secrets, config)
     expect(validation.success).toBe(true)
+    expect(validation.details).toContain("Ping 200")
 
     const dir = mkdtempSync(join(tmpdir(), "bootstrap-bs-"))
     await adapter.injectCode(dir, secrets, config)
@@ -450,6 +531,42 @@ describe("Better Stack validate inject walkthrough", () => {
 
     const walkthrough = await adapter.getWalkthroughData(secrets, config)
     expect(walkthrough.liveStatus.status).toBe("up")
+  })
+
+  it("passes validation when the site ping fails but the monitor exists", async () => {
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            data: {
+              id: "4809807",
+              attributes: { status: "pending", url: "https://www.hnvy.com" },
+            },
+          }),
+      })
+      .mockRejectedValueOnce(new TypeError("fetch failed")) as unknown as typeof fetch
+
+    const adapter = new BetterStackAdapter()
+    const result = await adapter.validate(
+      {
+        monitorId: "4809807",
+        monitorUrl: "https://www.hnvy.com",
+        monitorName: "Production health",
+        apiToken: "bs_token",
+      },
+      {
+        enabled: true,
+        monitorUrl: "https://www.hnvy.com",
+        monitorName: "Production health",
+        checkFrequency: 180,
+      },
+    )
+
+    expect(result.success).toBe(true)
+    expect(result.details).toMatch(/Site ping failed/)
+    expect(result.details).toContain("4809807")
   })
 })
 

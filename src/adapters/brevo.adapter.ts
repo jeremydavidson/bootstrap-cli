@@ -6,7 +6,7 @@ import type {
 } from "../config/schema.js"
 import { writeBoilerplate } from "../engine/ast.js"
 import { upsertEnvVars } from "../engine/env.js"
-import { fetchJson } from "../engine/http.js"
+import { fetchJson, HttpError } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
@@ -127,6 +127,22 @@ const BrevoDomainConfigSchema = z.object({
 
 const BrevoSenderSchema = z.object({
   id: z.union([z.string(), z.number()]),
+  email: z.string().optional(),
+  name: z.string().optional(),
+  active: z.boolean().optional(),
+})
+
+const BrevoSendersListSchema = z.object({
+  senders: z.array(BrevoSenderSchema).default([]),
+})
+
+const BrevoDomainsListSchema = z.object({
+  domains: z.array(z.object({
+    id: z.union([z.string(), z.number()]),
+    domain_name: z.string(),
+    authenticated: z.boolean().optional(),
+    verified: z.boolean().optional(),
+  })).default([]),
 })
 
 function toDnsRecords(
@@ -155,6 +171,17 @@ function brevoHeaders(apiKey: string): Record<string, string> {
   return {
     "api-key": apiKey,
   }
+}
+
+function isDuplicateError(error: unknown): boolean {
+  if (!(error instanceof HttpError)) {
+    return error instanceof Error && /already exists|duplicate_parameter/i.test(error.message)
+  }
+  return /already exists|duplicate_parameter/i.test(error.body) || /already exists|duplicate_parameter/i.test(error.message)
+}
+
+function isNotFoundError(error: unknown): boolean {
+  return error instanceof HttpError && error.status === 404 && !isDuplicateError(error)
 }
 
 /**
@@ -206,7 +233,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
       throw new Error("Cancelled")
     }
     const fromEmail = await text({
-      message: "Default from email (optional sender)",
+      message: "Default from email (optional — created as a Brevo sender if provided)",
       placeholder: `hello@${domain}`,
     })
     const fromName = await text({
@@ -248,29 +275,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
 
     logger.info(`Onboarding Brevo domain "${config.domain}"…`)
 
-    let created: z.infer<typeof BrevoCreateDomainSchema>
-    try {
-      created = await fetchJson<z.infer<typeof BrevoCreateDomainSchema>>(
-        "https://api.brevo.com/v3/senders/domains",
-        {
-          method: "POST",
-          headers: brevoHeaders(apiKey),
-          body: {
-            name: config.domain,
-          },
-          schema: BrevoCreateDomainSchema,
-        },
-      )
-    } catch (error) {
-      if (error instanceof Error && /401|unauthorized|Key not found/i.test(error.message)) {
-        throw new Error(
-          `${error.message} — Brevo API key is invalid or revoked.`
-          + " Create a new key under SMTP & API → API keys"
-          + " (not the SMTP login/password pair).",
-        )
-      }
-      throw error
-    }
+    const created = await this.upsertDomain(config.domain, apiKey)
 
     let dnsRecords = toDnsRecords(created.dns_records)
     let verified = false
@@ -317,35 +322,17 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
         logger.success(`Authenticated Brevo domain ${config.domain}`)
       } catch (error) {
         logger.warn(
-          `Brevo authenticate deferred (add DNS first): ${error instanceof Error ? error.message : String(error)
+          `Brevo authenticate deferred (add DNS first): ${
+            error instanceof Error ? error.message : String(error)
           }`,
         )
       }
     }
 
-    let senderId: string | undefined
-    const fromEmail = config.fromEmail ?? `hello@${config.domain}`
-    try {
-      const sender = await fetchJson<z.infer<typeof BrevoSenderSchema>>(
-        "https://api.brevo.com/v3/senders",
-        {
-          method: "POST",
-          headers: brevoHeaders(apiKey),
-          body: {
-            name: config.fromName,
-            email: fromEmail,
-          },
-          schema: BrevoSenderSchema,
-        },
-      )
-      senderId = String(sender.id)
-      logger.success(`Created Brevo sender ${fromEmail}`)
-    } catch (error) {
-      logger.warn(
-        `Brevo sender creation skipped: ${error instanceof Error ? error.message : String(error)
-        }`,
-      )
-    }
+    const fromEmail = config.fromEmail
+    const senderId = fromEmail
+      ? await this.upsertSender(fromEmail, config.fromName, apiKey)
+      : undefined
 
     logger.success(`Brevo domain onboarded: ${created.domain_name}`)
 
@@ -357,7 +344,160 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
       verified,
       dnsRecords,
       senderId,
-      fromEmail,
+      fromEmail: fromEmail ?? `hello@${config.domain}`,
+    }
+  }
+
+  private async upsertDomain(
+    domain: string,
+    apiKey: string,
+  ): Promise<z.infer<typeof BrevoCreateDomainSchema>> {
+    const existing = await this.findExistingDomain(domain, apiKey)
+    if (existing) {
+      logger.info(`Brevo domain "${domain}" already exists; reusing it`)
+      const detail = await this.getDomainConfig(domain, apiKey)
+      return {
+        id: existing.id,
+        domain_name: existing.domain_name,
+        dns_records: detail?.dns_records,
+      }
+    }
+
+    try {
+      return await fetchJson<z.infer<typeof BrevoCreateDomainSchema>>(
+        "https://api.brevo.com/v3/senders/domains",
+        {
+          method: "POST",
+          headers: brevoHeaders(apiKey),
+          body: {
+            name: domain,
+          },
+          schema: BrevoCreateDomainSchema,
+        },
+      )
+    } catch (error) {
+      if (error instanceof Error && /401|unauthorized|Key not found/i.test(error.message)) {
+        throw new Error(
+          `${error.message} — Brevo API key is invalid or revoked.`
+          + " Create a new key under SMTP & API → API keys"
+          + " (not the SMTP login/password pair).",
+        )
+      }
+      if (isDuplicateError(error)) {
+        logger.info(`Brevo domain "${domain}" already exists; fetching existing config`)
+        const listed = await this.findExistingDomain(domain, apiKey)
+        const detail = await this.getDomainConfig(domain, apiKey)
+        return {
+          id: listed?.id ?? domain,
+          domain_name: listed?.domain_name ?? domain,
+          dns_records: detail?.dns_records,
+        }
+      }
+      throw error
+    }
+  }
+
+  private async findExistingDomain(
+    domain: string,
+    apiKey: string,
+  ): Promise<{ id: string | number; domain_name: string } | undefined> {
+    try {
+      const list = await fetchJson<z.infer<typeof BrevoDomainsListSchema>>(
+        "https://api.brevo.com/v3/senders/domains",
+        {
+          headers: brevoHeaders(apiKey),
+          schema: BrevoDomainsListSchema,
+        },
+      )
+      const normalized = domain.trim().toLowerCase()
+      return list.domains.find((item) => item.domain_name.trim().toLowerCase() === normalized)
+    } catch (error) {
+      if (isNotFoundError(error)) {
+        return undefined
+      }
+      logger.debug(
+        `Could not list Brevo domains: ${error instanceof Error ? error.message : String(error)}`,
+      )
+      return undefined
+    }
+  }
+
+  private async getDomainConfig(
+    domain: string,
+    apiKey: string,
+  ): Promise<z.infer<typeof BrevoDomainConfigSchema> | undefined> {
+    try {
+      return await fetchJson<z.infer<typeof BrevoDomainConfigSchema>>(
+        `https://api.brevo.com/v3/senders/domains/${encodeURIComponent(domain)}`,
+        {
+          headers: brevoHeaders(apiKey),
+          schema: BrevoDomainConfigSchema,
+        },
+      )
+    } catch {
+      return undefined
+    }
+  }
+
+  private async upsertSender(
+    fromEmail: string,
+    fromName: string,
+    apiKey: string,
+  ): Promise<string | undefined> {
+    const existing = await this.findExistingSender(fromEmail, apiKey)
+    if (existing) {
+      logger.success(`Using existing Brevo sender ${fromEmail} (${existing.id})`)
+      return String(existing.id)
+    }
+
+    try {
+      const sender = await fetchJson<z.infer<typeof BrevoSenderSchema>>(
+        "https://api.brevo.com/v3/senders",
+        {
+          method: "POST",
+          headers: brevoHeaders(apiKey),
+          body: {
+            name: fromName,
+            email: fromEmail,
+          },
+          schema: BrevoSenderSchema,
+        },
+      )
+      logger.success(`Created Brevo sender ${fromEmail}`)
+      return String(sender.id)
+    } catch (error) {
+      if (isDuplicateError(error)) {
+        const reused = await this.findExistingSender(fromEmail, apiKey)
+        if (reused) {
+          logger.success(`Using existing Brevo sender ${fromEmail} (${reused.id})`)
+          return String(reused.id)
+        }
+      }
+      logger.warn(
+        `Brevo sender ${fromEmail} could not be created: ${
+          error instanceof Error ? error.message : String(error)
+        }`,
+      )
+      return undefined
+    }
+  }
+
+  private async findExistingSender(
+    fromEmail: string,
+    apiKey: string,
+  ): Promise<z.infer<typeof BrevoSenderSchema> | undefined> {
+    try {
+      const list = await fetchJson<z.infer<typeof BrevoSendersListSchema>>(
+        `https://api.brevo.com/v3/senders?domain=${encodeURIComponent(fromEmail.split("@")[1] ?? "")}`,
+        {
+          headers: brevoHeaders(apiKey),
+          schema: BrevoSendersListSchema,
+        },
+      )
+      const normalized = fromEmail.trim().toLowerCase()
+      return list.senders.find((sender) => sender.email?.trim().toLowerCase() === normalized)
+    } catch {
+      return undefined
     }
   }
 

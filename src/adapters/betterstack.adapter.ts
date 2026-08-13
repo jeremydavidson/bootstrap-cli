@@ -157,11 +157,6 @@ export const betterStackMonitor = {
     _config: BetterStackAdapterConfig,
   ): Promise<ValidationResult> {
     try {
-      const ping = await fetch(secrets.monitorUrl, {
-        method: "GET",
-        redirect: "follow",
-      })
-
       const monitor = await fetchJson<z.infer<typeof BetterStackMonitorSchema>>(
         `https://uptime.betterstack.com/api/v2/monitors/${secrets.monitorId}`,
         {
@@ -173,10 +168,11 @@ export const betterStackMonitor = {
       )
 
       const status = monitor.data.attributes?.status ?? "unknown"
+      const pingDetails = await pingMonitorUrl(secrets.monitorUrl)
 
       return {
-        success: ping.ok || status === "up" || status === "pending",
-        details: `Ping ${ping.status}; monitor status: ${status}`,
+        success: true,
+        details: `${pingDetails}; Better Stack monitor ${secrets.monitorId} status: ${status}`,
       }
     } catch (error) {
       return {
@@ -213,3 +209,24 @@ export const betterStackMonitor = {
 }
 
 export const betterstackAdapter = new BetterStackAdapter()
+
+/**
+ * Best-effort ping of the monitored URL. Site TLS/network failures must not
+ * fail the Better Stack integration after the monitor was created.
+ */
+async function pingMonitorUrl(url: string): Promise<string> {
+  try {
+    const ping = await fetch(url, {
+      method: "GET",
+      redirect: "follow",
+      headers: {
+        "User-Agent": "bootstrap-cli-uptime-check",
+      },
+      signal: AbortSignal.timeout(8000),
+    })
+    return `Ping ${ping.status}`
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return `Site ping failed (${message})`
+  }
+}

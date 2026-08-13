@@ -93,7 +93,7 @@ function enrichSentryError(error: unknown, mode: "create" | "existing"): Error {
 }
 
 export class SentryAdapter
-  implements ServiceAdapter<SentryAdapterConfig, SentrySecrets> {
+implements ServiceAdapter<SentryAdapterConfig, SentrySecrets> {
   readonly id = "sentry"
   readonly name = "Sentry"
   readonly category = "observability" as const
