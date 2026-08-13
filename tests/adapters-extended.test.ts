@@ -97,6 +97,7 @@ describe("Sentry validate and walkthrough", () => {
       projectSlug: "web",
       orgSlug: "acme",
       authToken: "token",
+      apiBaseUrl: "https://sentry.io",
     }
     const config = {
       enabled: true,
@@ -128,6 +129,7 @@ describe("Sentry validate and walkthrough", () => {
         projectSlug: "web",
         orgSlug: "acme",
         authToken: "token",
+        apiBaseUrl: "https://sentry.io",
       },
       {
         enabled: true,
@@ -497,6 +499,11 @@ describe("Better Stack validate inject walkthrough", () => {
       })
       .mockResolvedValueOnce({
         ok: true,
+        status: 202,
+        text: async () => "",
+      })
+      .mockResolvedValueOnce({
+        ok: true,
         status: 200,
         text: async () =>
           JSON.stringify({
@@ -513,21 +520,48 @@ describe("Better Stack validate inject walkthrough", () => {
       monitorUrl: "https://example.com/health",
       monitorName: "Health",
       apiToken: "bs_token",
+      sourceId: "src_1",
+      sourceToken: "source_token",
+      ingestingHost: "s1.us-west.betterstackdata.com",
+      applicationId: "app_1",
+      applicationToken: "app_token",
+      jsTagToken: "js_tag_1",
+      errorsIngestingHost: "e1.us-west.betterstackdata.com",
     }
     const config = {
       enabled: true,
       monitorUrl: "https://example.com/health",
       monitorName: "Health",
       checkFrequency: 180,
+      dataRegion: "us_west" as const,
     }
 
     const validation = await adapter.validate(secrets, config)
     expect(validation.success).toBe(true)
     expect(validation.details).toContain("Ping 200")
+    expect(validation.details).toContain("telemetry ingest accepted")
 
     const dir = mkdtempSync(join(tmpdir(), "bootstrap-bs-"))
+    mkdirSync(join(dir, "app"), { recursive: true })
+    writeFileSync(
+      join(dir, "next.config.ts"),
+      "const nextConfig = {}\nexport default nextConfig\n",
+      "utf8",
+    )
+    writeFileSync(
+      join(dir, "app/layout.tsx"),
+      `export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return <html><body>{children}</body></html>
+}
+`,
+      "utf8",
+    )
     await adapter.injectCode(dir, secrets, config)
-    expect(readFileSync(join(dir, "lib/betterstack.ts"), "utf8")).toContain("monitor")
+    expect(readFileSync(join(dir, "lib/betterstack.ts"), "utf8")).toContain("betterStackMonitor")
+    expect(readFileSync(join(dir, "next.config.ts"), "utf8")).toContain("withBetterStack")
+    expect(readFileSync(join(dir, "components/betterstack-rum.tsx"), "utf8")).toContain("BetterStackRum")
+    expect(readFileSync(join(dir, "app/betterstack/logs/route.ts"), "utf8")).toContain("@logtail/next/proxy")
+    expect(readFileSync(join(dir, "app/layout.tsx"), "utf8")).toContain("BetterStackWebVitals")
 
     const walkthrough = await adapter.getWalkthroughData(secrets, config)
     expect(walkthrough.liveStatus.status).toBe("up")
@@ -555,6 +589,13 @@ describe("Better Stack validate inject walkthrough", () => {
         monitorUrl: "https://www.hnvy.com",
         monitorName: "Production health",
         apiToken: "bs_token",
+        sourceId: "",
+        sourceToken: "",
+        ingestingHost: "",
+        applicationId: "",
+        applicationToken: "",
+        jsTagToken: "",
+        errorsIngestingHost: "",
       },
       {
         enabled: true,
@@ -717,6 +758,16 @@ describe("runner persistence and full pipeline", () => {
     writeFileSync(join(dir, "pnpm-lock.yaml"), "", "utf8")
 
     globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ slug: "acme", links: { regionUrl: "https://sentry.io" } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify([]),
+      })
       .mockResolvedValueOnce({
         ok: true,
         status: 201,

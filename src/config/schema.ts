@@ -61,6 +61,9 @@ export const BetterStackServiceConfigSchema = z.object({
   monitorUrl: z.string().url(),
   monitorName: z.string().min(1),
   checkFrequency: z.number().int().positive().default(180),
+  appName: z.string().min(1).optional(),
+  teamName: z.string().min(1).optional(),
+  dataRegion: z.enum(["us_west", "germany", "singapore"]).default("us_west"),
 })
 
 export const TursoServiceConfigSchema = z.object({

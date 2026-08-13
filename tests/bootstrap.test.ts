@@ -10,6 +10,7 @@ import { ResendAdapter } from "../src/adapters/resend.adapter.js"
 import {
   buildSentryTestEnvelope,
   dsnToIngestUrl,
+  regionUrlFromSentryToken,
   SentryAdapter,
 } from "../src/adapters/sentry.adapter.js"
 import { TursoAdapter } from "../src/adapters/turso.adapter.js"
@@ -205,22 +206,41 @@ describe("ast engine", () => {
   })
 })
 
+function jsonOk(body: unknown, status = 200) {
+  return {
+    ok: true,
+    status,
+    text: async () => JSON.stringify(body),
+  }
+}
+
+function jsonErr(status: number, body: string) {
+  return {
+    ok: false,
+    status,
+    text: async () => body,
+  }
+}
+
 describe("SentryAdapter", () => {
+  it("reads region_url from org auth tokens", () => {
+    const payload = Buffer.from(
+      JSON.stringify({ region_url: "https://us.sentry.io" }),
+      "utf8",
+    ).toString("base64url")
+    const token = `sntrys_eyJhbGciOiJIUzI1NiJ9.${payload}.sig_secret`
+    expect(regionUrlFromSentryToken(token)).toBe("https://us.sentry.io")
+    expect(regionUrlFromSentryToken("sntrys_token")).toBeUndefined()
+  })
+
   it("provisions a project and retrieves a DSN", async () => {
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 201,
-        text: async () => JSON.stringify({ id: "1", slug: "web", name: "web" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        text: async () =>
-          JSON.stringify([
-            { dsn: { public: "https://abc@o123.ingest.sentry.io/1" } },
-          ]),
-      })
+      .mockResolvedValueOnce(jsonOk({ slug: "acme", links: { regionUrl: "https://sentry.io" } }))
+      .mockResolvedValueOnce(jsonOk([]))
+      .mockResolvedValueOnce(jsonOk({ id: "1", slug: "web", name: "web" }, 201))
+      .mockResolvedValueOnce(jsonOk([
+        { dsn: { public: "https://abc@o123.ingest.sentry.io/1" } },
+      ]))
     globalThis.fetch = fetchMock as unknown as typeof fetch
 
     const adapter = new SentryAdapter()
@@ -237,23 +257,61 @@ describe("SentryAdapter", () => {
 
     expect(secrets.dsn).toContain("ingest.sentry.io")
     expect(secrets.projectSlug).toBe("web")
+    expect(secrets.apiBaseUrl).toBe("https://sentry.io")
+  })
+
+  it("retries US region host after sentry.io returns 403", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = init?.method ?? "GET"
+      if (url.startsWith("https://sentry.io/")) {
+        return jsonErr(403, "Invalid region")
+      }
+      if (url === "https://us.sentry.io/api/0/organizations/disrupt-dev/?detailed=0") {
+        return jsonOk({
+          slug: "disrupt-dev",
+          links: { regionUrl: "https://us.sentry.io" },
+        })
+      }
+      if (url === "https://us.sentry.io/api/0/organizations/disrupt-dev/teams/" && method === "GET") {
+        return jsonOk([{ slug: "disrupt-dev", name: "disrupt-dev" }])
+      }
+      if (url.includes("/teams/disrupt-dev/disrupt-dev/projects/") && method === "POST") {
+        return jsonOk({ id: "42", slug: "setup-tailwind", name: "setup-tailwind" }, 201)
+      }
+      if (url.endsWith("/keys/") && method === "GET") {
+        return jsonOk([
+          { dsn: { public: "https://abc@o123.ingest.us.sentry.io/42" } },
+        ])
+      }
+      return jsonErr(404, `unmocked ${method} ${url}`)
+    })
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+
+    const adapter = new SentryAdapter()
+    const secrets = await adapter.provision(
+      {
+        enabled: true,
+        mode: "create",
+        orgSlug: "disrupt-dev",
+        projectName: "setup-tailwind",
+        platform: "javascript-nextjs",
+      },
+      "sntrys_token",
+    )
+
+    expect(secrets.apiBaseUrl).toBe("https://us.sentry.io")
+    expect(secrets.projectSlug).toBe("setup-tailwind")
+    expect(secrets.dsn).toContain("ingest.us.sentry.io")
   })
 
   it("uses an existing project when mode is existing", async () => {
     globalThis.fetch = vi.fn()
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        text: async () => JSON.stringify({ id: "9", slug: "setup-next", name: "setup-next" }),
-      })
-      .mockResolvedValueOnce({
-        ok: true,
-        status: 200,
-        text: async () =>
-          JSON.stringify([
-            { dsn: { public: "https://abc@o123.ingest.sentry.io/9" } },
-          ]),
-      }) as unknown as typeof fetch
+      .mockResolvedValueOnce(jsonOk({ slug: "acme", links: { regionUrl: "https://sentry.io" } }))
+      .mockResolvedValueOnce(jsonOk({ id: "9", slug: "setup-next", name: "setup-next" }))
+      .mockResolvedValueOnce(jsonOk([
+        { dsn: { public: "https://abc@o123.ingest.sentry.io/9" } },
+      ])) as unknown as typeof fetch
 
     const adapter = new SentryAdapter()
     const secrets = await adapter.provision(
@@ -269,6 +327,36 @@ describe("SentryAdapter", () => {
     )
     expect(secrets.projectSlug).toBe("setup-next")
     expect(secrets.dsn).toContain("/9")
+  })
+
+  it("matches an existing project from the org list after a 403 on GET by slug", async () => {
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce(jsonOk({
+        slug: "disrupt-dev",
+        links: { regionUrl: "https://us.sentry.io" },
+      }))
+      .mockResolvedValueOnce(jsonErr(403, "Forbidden"))
+      .mockResolvedValueOnce(jsonOk([
+        { id: "9", slug: "setup-tailwind", name: "setup-tailwind" },
+      ]))
+      .mockResolvedValueOnce(jsonOk([
+        { dsn: { public: "https://abc@o123.ingest.us.sentry.io/9" } },
+      ])) as unknown as typeof fetch
+
+    const adapter = new SentryAdapter()
+    const secrets = await adapter.provision(
+      {
+        enabled: true,
+        mode: "existing",
+        orgSlug: "disrupt-dev",
+        projectName: "setup-tailwind",
+        projectSlug: "setup-tailwind",
+        platform: "javascript-nextjs",
+      },
+      "sntrys_token",
+    )
+    expect(secrets.projectSlug).toBe("setup-tailwind")
+    expect(secrets.apiBaseUrl).toBe("https://us.sentry.io")
   })
 
   it("builds a valid ingest envelope", () => {
@@ -290,6 +378,7 @@ describe("SentryAdapter", () => {
         projectSlug: "web",
         orgSlug: "acme",
         authToken: "token",
+        apiBaseUrl: "https://sentry.io",
       },
       {
         enabled: true,
@@ -427,17 +516,57 @@ describe("ResendAdapter", () => {
 })
 
 describe("BetterStackAdapter", () => {
-  it("creates an HTTP monitor", async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue({
-      ok: true,
-      status: 201,
-      text: async () =>
-        JSON.stringify({
+  it("creates a monitor, telemetry source, and errors application", async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = init?.method ?? "GET"
+      if (url.startsWith("https://uptime.betterstack.com/api/v2/monitors") && method === "GET") {
+        return jsonOk({ data: [] })
+      }
+      if (url === "https://uptime.betterstack.com/api/v2/monitors" && method === "POST") {
+        return jsonOk({
           data: {
             id: "mon_1",
-            attributes: { status: "pending", url: "https://example.com" },
+            attributes: {
+              status: "pending",
+              url: "https://example.com/health",
+              team_name: "Acme",
+            },
           },
-        }),
+        }, 201)
+      }
+      if (url.startsWith("https://telemetry.betterstack.com/api/v1/sources") && method === "GET") {
+        return jsonOk({ data: [] })
+      }
+      if (url === "https://telemetry.betterstack.com/api/v1/sources" && method === "POST") {
+        return jsonOk({
+          data: {
+            id: "src_1",
+            attributes: {
+              name: "Health",
+              token: "source_token",
+              ingesting_host: "s1.us-west.betterstackdata.com",
+            },
+          },
+        }, 201)
+      }
+      if (url.startsWith("https://errors.betterstack.com/api/v1/applications") && method === "GET") {
+        return jsonOk({ data: [] })
+      }
+      if (url === "https://errors.betterstack.com/api/v1/applications" && method === "POST") {
+        return jsonOk({
+          data: {
+            id: "app_1",
+            attributes: {
+              name: "Health",
+              token: "app_token",
+              js_tag_token: "js_tag_1",
+              ingesting_host: "e1.us-west.betterstackdata.com",
+            },
+          },
+        }, 201)
+      }
+      return jsonErr(404, `unmocked ${method} ${url}`)
     }) as unknown as typeof fetch
 
     const adapter = new BetterStackAdapter()
@@ -447,10 +576,15 @@ describe("BetterStackAdapter", () => {
         monitorUrl: "https://example.com/health",
         monitorName: "Health",
         checkFrequency: 180,
+        dataRegion: "us_west",
       },
       "bs_token",
     )
     expect(secrets.monitorId).toBe("mon_1")
+    expect(secrets.sourceId).toBe("src_1")
+    expect(secrets.sourceToken).toBe("source_token")
+    expect(secrets.applicationId).toBe("app_1")
+    expect(secrets.jsTagToken).toBe("js_tag_1")
   })
 })
 

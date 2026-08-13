@@ -32,6 +32,7 @@ export interface SentrySecrets {
   projectSlug: string
   orgSlug: string
   authToken: string
+  apiBaseUrl: string
 }
 
 const SentryProjectSchema = z.object({
@@ -39,6 +40,26 @@ const SentryProjectSchema = z.object({
   slug: z.string(),
   name: z.string(),
 })
+
+const SentryProjectListSchema = z.array(SentryProjectSchema)
+
+const SentryOrgSchema = z.object({
+  slug: z.string(),
+  name: z.string().optional(),
+  links: z.object({
+    regionUrl: z.string().optional(),
+    organizationUrl: z.string().optional(),
+  }).optional(),
+})
+
+const SentryOrgListSchema = z.array(SentryOrgSchema)
+
+const SentryTeamSchema = z.object({
+  slug: z.string(),
+  name: z.string().optional(),
+})
+
+const SentryTeamListSchema = z.array(SentryTeamSchema)
 
 const SentryKeySchema = z.object({
   dsn: z.object({
@@ -56,6 +77,9 @@ const BLANK_TEAM_VALUES = new Set([
   "n/a",
 ])
 
+const CONTROL_PLANE_HOST = "https://sentry.io"
+const REGION_HOSTS = ["https://us.sentry.io", "https://de.sentry.io"] as const
+
 function normalizeOptionalSlug(value: unknown): string | undefined {
   if (typeof value !== "string") {
     return undefined
@@ -67,29 +91,92 @@ function normalizeOptionalSlug(value: unknown): string | undefined {
   return trimmed
 }
 
-function enrichSentryError(error: unknown, mode: "create" | "existing"): Error {
-  if (!(error instanceof HttpError)) {
-    return error instanceof Error ? error : new Error(String(error))
+function authHeaders(token: string): Record<string, string> {
+  return {
+    Authorization: `Bearer ${token}`,
   }
-  if (error.status === 401) {
+}
+
+/**
+ * Reads `region_url` from a Sentry org auth token (`sntrys_` + JWT).
+ * User personal tokens do not encode a region.
+ */
+export function regionUrlFromSentryToken(token: string): string | undefined {
+  const trimmed = token.trim()
+  if (!trimmed.startsWith("sntrys_")) {
+    return undefined
+  }
+  const jwt = trimmed.slice("sntrys_".length).split("_")[0]
+  if (!jwt) {
+    return undefined
+  }
+  const parts = jwt.split(".")
+  if (parts.length < 2 || !parts[1]) {
+    return undefined
+  }
+  try {
+    const payload = JSON.parse(
+      Buffer.from(parts[1], "base64url").toString("utf8"),
+    ) as { region_url?: unknown }
+    if (typeof payload.region_url === "string" && payload.region_url.startsWith("https://")) {
+      return payload.region_url.replace(/\/$/, "")
+    }
+  } catch {
+    return undefined
+  }
+  return undefined
+}
+
+/**
+ * Hosts to try for org lookup. Token region first, then control plane, then US/EU silos.
+ */
+export function sentryApiHosts(token: string): string[] {
+  const fromToken = regionUrlFromSentryToken(token)
+  const hosts = [CONTROL_PLANE_HOST, ...REGION_HOSTS]
+  if (!fromToken) {
+    return hosts
+  }
+  return [fromToken, ...hosts.filter((host) => host !== fromToken)]
+}
+
+function isRetargetableStatus(status: number): boolean {
+  return status === 403 || status === 404
+}
+
+function enrichSentryError(
+  error: unknown,
+  mode: "create" | "existing",
+  apiBaseUrl?: string,
+): Error {
+  if (!(error instanceof HttpError) && !(error instanceof Error)) {
+    return new Error(String(error))
+  }
+  const hostHint = apiBaseUrl
+    ? ` API host: ${apiBaseUrl}. US orgs must use https://us.sentry.io for project endpoints.`
+    : " US-hosted orgs need https://us.sentry.io (not only https://sentry.io) for projects."
+  if (error instanceof HttpError && error.status === 401) {
     return new Error(
       `${error.message} — Use a User Auth Token or Org Auth Token with project:read`
       + (mode === "create" ? "/project:write" : "")
       + ". Org tokens that only have project:releases will fail.",
     )
   }
-  if (error.status === 403) {
+  if (error instanceof HttpError && error.status === 403) {
     return new Error(
-      `${error.message} — Token authenticated but lacks permission.`
+      `${error.message} — Token authenticated but the request was forbidden.`
+      + hostHint
       + (mode === "create"
-        ? " Creating projects needs project:write (and often a team slug)."
-        + " Prefer \"Use existing project\" if the project already exists,"
-        + " or create a token at Settings → Auth Tokens / Developer Settings"
-        + " with project:write + org:read."
+        ? " Creating projects needs project:write and a real team slug."
+        + " Prefer \"Use existing project\" if the project already exists."
         : " Reading project keys needs project:read on that org/project."),
     )
   }
-  return error
+  return error instanceof Error ? error : new Error(String(error))
+}
+
+interface SentryApiContext {
+  baseUrl: string
+  orgSlug: string
 }
 
 export class SentryAdapter
@@ -162,7 +249,7 @@ implements ServiceAdapter<SentryAdapterConfig, SentrySecrets> {
       throw new Error("Cancelled")
     }
     const teamSlugRaw = await text({
-      message: "Sentry team slug (recommended for create; blank to skip)",
+      message: "Sentry team slug (recommended for create; blank to auto-detect)",
       placeholder: "my-team",
     })
     const platform = await select({
@@ -191,52 +278,183 @@ implements ServiceAdapter<SentryAdapterConfig, SentrySecrets> {
     masterToken: string,
   ): Promise<SentrySecrets> {
     const mode = config.mode ?? "create"
+    let apiBaseUrl: string | undefined
     try {
+      const context = await this.resolveApiContext(config.orgSlug, masterToken)
+      apiBaseUrl = context.baseUrl
       if (mode === "existing") {
-        return await this.provisionExisting(config, masterToken)
+        return await this.provisionExisting(config, masterToken, context)
       }
-      return await this.provisionCreate(config, masterToken)
+      return await this.provisionCreate(config, masterToken, context)
     } catch (error) {
-      throw enrichSentryError(error, mode)
+      throw enrichSentryError(error, mode, apiBaseUrl)
     }
+  }
+
+  private async resolveApiContext(
+    orgSlug: string,
+    masterToken: string,
+  ): Promise<SentryApiContext> {
+    const hosts = sentryApiHosts(masterToken)
+    let lastError: Error | undefined
+
+    for (const host of hosts) {
+      try {
+        const org = await fetchJson<z.infer<typeof SentryOrgSchema>>(
+          `${host}/api/0/organizations/${orgSlug}/?detailed=0`,
+          {
+            headers: authHeaders(masterToken),
+            schema: SentryOrgSchema,
+          },
+        )
+        const regionUrl = org.links?.regionUrl?.replace(/\/$/, "")
+        const baseUrl = regionUrl && regionUrl.startsWith("https://") ? regionUrl : host
+        logger.info(`Sentry API host: ${baseUrl} (org ${org.slug})`)
+        return { baseUrl, orgSlug: org.slug }
+      } catch (error) {
+        lastError = error instanceof Error ? error : new Error(String(error))
+        if (error instanceof HttpError && error.status === 401) {
+          throw error
+        }
+        if (error instanceof HttpError && isRetargetableStatus(error.status)) {
+          logger.debug(`Sentry org lookup on ${host} returned ${error.status}, trying next host`)
+          continue
+        }
+        throw lastError
+      }
+    }
+
+    const listed = await this.listOrganizations(masterToken)
+    const match = listed.find(
+      (org) => org.slug === orgSlug || org.name?.toLowerCase() === orgSlug.toLowerCase(),
+    )
+    if (match) {
+      const regionUrl = match.links?.regionUrl?.replace(/\/$/, "")
+      const baseUrl = regionUrl && regionUrl.startsWith("https://")
+        ? regionUrl
+        : (regionUrlFromSentryToken(masterToken) ?? CONTROL_PLANE_HOST)
+      return { baseUrl, orgSlug: match.slug }
+    }
+
+    const slugs = listed.map((org) => org.slug).join(", ")
+    const suffix = slugs ? ` Visible orgs: ${slugs}.` : ""
+    throw lastError ?? new Error(
+      `Could not resolve Sentry organization "${orgSlug}".${suffix}`,
+    )
+  }
+
+  private async listOrganizations(
+    masterToken: string,
+  ): Promise<Array<z.infer<typeof SentryOrgSchema>>> {
+    for (const host of sentryApiHosts(masterToken)) {
+      try {
+        return await fetchJson<z.infer<typeof SentryOrgListSchema>>(
+          `${host}/api/0/organizations/`,
+          {
+            headers: authHeaders(masterToken),
+            schema: SentryOrgListSchema,
+          },
+        )
+      } catch (error) {
+        if (error instanceof HttpError && isRetargetableStatus(error.status)) {
+          continue
+        }
+        logger.debug(
+          `Listing Sentry orgs on ${host} failed: ${error instanceof Error ? error.message : String(error)}`,
+        )
+      }
+    }
+    return []
   }
 
   private async provisionExisting(
     config: SentryAdapterConfig,
     masterToken: string,
+    context: SentryApiContext,
   ): Promise<SentrySecrets> {
     const projectSlug = config.projectSlug ?? config.projectName
     logger.info(`Using existing Sentry project "${projectSlug}"…`)
 
-    const project = await fetchJson<z.infer<typeof SentryProjectSchema>>(
-      `https://sentry.io/api/0/projects/${config.orgSlug}/${projectSlug}/`,
-      {
-        headers: {
-          Authorization: `Bearer ${masterToken}`,
-        },
-        schema: SentryProjectSchema,
-      },
+    const project = await this.loadProject(
+      context,
+      projectSlug,
+      masterToken,
     )
-
-    const dsn = await this.fetchDsn(config.orgSlug, project.slug, masterToken)
+    const dsn = await this.fetchDsn(context, project.slug, masterToken)
     logger.success(`Sentry project ready: ${project.slug}`)
 
     return {
       dsn,
       projectId: String(project.id),
       projectSlug: project.slug,
-      orgSlug: config.orgSlug,
+      orgSlug: context.orgSlug,
       authToken: masterToken,
+      apiBaseUrl: context.baseUrl,
+    }
+  }
+
+  private async loadProject(
+    context: SentryApiContext,
+    projectSlug: string,
+    masterToken: string,
+  ): Promise<z.infer<typeof SentryProjectSchema>> {
+    try {
+      return await fetchJson<z.infer<typeof SentryProjectSchema>>(
+        `${context.baseUrl}/api/0/projects/${context.orgSlug}/${projectSlug}/`,
+        {
+          headers: authHeaders(masterToken),
+          schema: SentryProjectSchema,
+        },
+      )
+    } catch (error) {
+      if (!(error instanceof HttpError) || !isRetargetableStatus(error.status)) {
+        throw error
+      }
+      const projects = await this.listProjects(context, masterToken)
+      const match = projects.find((project) =>
+        project.slug === projectSlug
+        || project.name.toLowerCase() === projectSlug.toLowerCase(),
+      )
+      if (match) {
+        logger.info(`Matched Sentry project "${match.slug}" from org project list`)
+        return match
+      }
+      const visible = projects.map((project) => project.slug).join(", ")
+      throw new Error(
+        `${error.message} — Project "${projectSlug}" was not readable on ${context.baseUrl}.`
+        + (visible ? ` Visible projects: ${visible}.` : " No projects were visible to this token."),
+      )
+    }
+  }
+
+  private async listProjects(
+    context: SentryApiContext,
+    masterToken: string,
+  ): Promise<Array<z.infer<typeof SentryProjectSchema>>> {
+    try {
+      return await fetchJson<z.infer<typeof SentryProjectListSchema>>(
+        `${context.baseUrl}/api/0/organizations/${context.orgSlug}/projects/`,
+        {
+          headers: authHeaders(masterToken),
+          schema: SentryProjectListSchema,
+        },
+      )
+    } catch (error) {
+      logger.debug(
+        `Listing Sentry projects failed: ${error instanceof Error ? error.message : String(error)}`,
+      )
+      return []
     }
   }
 
   private async provisionCreate(
     config: SentryAdapterConfig,
     masterToken: string,
+    context: SentryApiContext,
   ): Promise<SentrySecrets> {
     logger.info(`Provisioning Sentry project "${config.projectName}"…`)
 
-    const teamSlug = normalizeOptionalSlug(config.teamSlug)
+    const teamSlug = await this.resolveTeamSlug(config, masterToken, context)
     const body: Record<string, unknown> = {
       name: config.projectName,
       platform: config.platform,
@@ -244,54 +462,89 @@ implements ServiceAdapter<SentryAdapterConfig, SentrySecrets> {
 
     let project: z.infer<typeof SentryProjectSchema>
     if (teamSlug) {
+      logger.info(`Creating Sentry project on team "${teamSlug}"`)
       project = await fetchJson<z.infer<typeof SentryProjectSchema>>(
-        `https://sentry.io/api/0/teams/${config.orgSlug}/${teamSlug}/projects/`,
+        `${context.baseUrl}/api/0/teams/${context.orgSlug}/${teamSlug}/projects/`,
         {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${masterToken}`,
-          },
+          headers: authHeaders(masterToken),
           body,
           schema: SentryProjectSchema,
         },
       )
     } else {
       project = await fetchJson<z.infer<typeof SentryProjectSchema>>(
-        `https://sentry.io/api/0/organizations/${config.orgSlug}/projects/`,
+        `${context.baseUrl}/api/0/organizations/${context.orgSlug}/projects/`,
         {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${masterToken}`,
-          },
+          headers: authHeaders(masterToken),
           body,
           schema: SentryProjectSchema,
         },
       )
     }
 
-    const dsn = await this.fetchDsn(config.orgSlug, project.slug, masterToken)
+    const dsn = await this.fetchDsn(context, project.slug, masterToken)
     logger.success(`Sentry project ready: ${project.slug}`)
 
     return {
       dsn,
       projectId: String(project.id),
       projectSlug: project.slug,
-      orgSlug: config.orgSlug,
+      orgSlug: context.orgSlug,
       authToken: masterToken,
+      apiBaseUrl: context.baseUrl,
+    }
+  }
+
+  private async resolveTeamSlug(
+    config: SentryAdapterConfig,
+    masterToken: string,
+    context: SentryApiContext,
+  ): Promise<string | undefined> {
+    const requested = normalizeOptionalSlug(config.teamSlug)
+    const teams = await this.listTeams(context, masterToken)
+    if (requested) {
+      const exact = teams.find((team) => team.slug === requested)
+      if (exact) {
+        return exact.slug
+      }
+      logger.warn(
+        `Sentry team "${requested}" was not found; ${teams.length > 0 ? `using "${teams[0]?.slug}"` : "creating without a team"}`,
+      )
+    }
+    return teams[0]?.slug ?? requested
+  }
+
+  private async listTeams(
+    context: SentryApiContext,
+    masterToken: string,
+  ): Promise<Array<z.infer<typeof SentryTeamSchema>>> {
+    try {
+      return await fetchJson<z.infer<typeof SentryTeamListSchema>>(
+        `${context.baseUrl}/api/0/organizations/${context.orgSlug}/teams/`,
+        {
+          headers: authHeaders(masterToken),
+          schema: SentryTeamListSchema,
+        },
+      )
+    } catch (error) {
+      logger.debug(
+        `Listing Sentry teams failed: ${error instanceof Error ? error.message : String(error)}`,
+      )
+      return []
     }
   }
 
   private async fetchDsn(
-    orgSlug: string,
+    context: SentryApiContext,
     projectSlug: string,
     masterToken: string,
   ): Promise<string> {
     const keys = await fetchJson<z.infer<typeof SentryKeysResponseSchema>>(
-      `https://sentry.io/api/0/projects/${orgSlug}/${projectSlug}/keys/`,
+      `${context.baseUrl}/api/0/projects/${context.orgSlug}/${projectSlug}/keys/`,
       {
-        headers: {
-          Authorization: `Bearer ${masterToken}`,
-        },
+        headers: authHeaders(masterToken),
         schema: SentryKeysResponseSchema,
       },
     )
@@ -410,12 +663,11 @@ Sentry.init({
     secrets: SentrySecrets,
     _config: SentryAdapterConfig,
   ): Promise<WalkthroughData> {
+    const baseUrl = secrets.apiBaseUrl || CONTROL_PLANE_HOST
     const project = await fetchJson<{ status: string; name: string }>(
-      `https://sentry.io/api/0/projects/${secrets.orgSlug}/${secrets.projectSlug}/`,
+      `${baseUrl}/api/0/projects/${secrets.orgSlug}/${secrets.projectSlug}/`,
       {
-        headers: {
-          Authorization: `Bearer ${secrets.authToken}`,
-        },
+        headers: authHeaders(secrets.authToken),
       },
     )
 
@@ -426,6 +678,7 @@ Sentry.init({
         projectId: secrets.projectId,
         status: project.status ?? "unknown",
         name: project.name,
+        apiBaseUrl: baseUrl,
         eventsIngested: "check dashboard",
       },
     }

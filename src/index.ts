@@ -35,7 +35,7 @@ const TOKEN_HINTS: Partial<Record<ServiceId, string>> = {
   posthog: "Personal API Key (phx_…), not project key phc_…",
   resend: "Resend API key (re_…)",
   brevo: "Brevo API key (xkeysib-…) from SMTP & API → API keys",
-  betterstack: "Better Stack Uptime API token",
+  betterstack: "Better Stack Global API token (Uptime + Telemetry + Errors)",
   turso: "Turso API token",
 }
 

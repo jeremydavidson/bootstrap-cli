@@ -9,7 +9,7 @@ third-party developer service integrations for web applications.
 - **PostHog** — create project, retrieve API key, inject provider
 - **Resend** — add domain, create API key, write client helper
 - **Brevo** — onboard unlimited custom domains, write DNS + client config (Resend alternative)
-- **Better Stack Uptime** — create HTTP monitor
+- **Better Stack** — create uptime monitor, telemetry source, and error-tracking app (RUM JS tag)
 - **Turso** — create database, retrieve connection URI + auth token
 
 ## Quick start
@@ -73,6 +73,12 @@ npx @org/bootstrap-cli --config ./bootstrap.config.json --non-interactive
   }
 }
 ```
+
+## Notes
+
+- **Sentry** US organizations must call project APIs on `https://us.sentry.io` (the CLI reads `region_url` from org tokens and org `links.regionUrl`). A 403 from `https://sentry.io/api/0/projects/...` usually means the wrong API host, not missing PAT scopes.
+- **Better Stack** needs a **Global API token** (Uptime + Telemetry + Errors). Uptime monitors are not enough: the CLI also creates a Telemetry **source** (`javascript`) and an Errors **application** (`next_js_errors`) with a RUM JS tag. Re-runs reuse existing resources by name/URL.
+- Better Stack's JS tag and `@sentry/nextjs` both instrument the browser. If session replay or error capture collides, keep one frontend SDK.
 
 ## Development
 

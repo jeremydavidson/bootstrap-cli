@@ -30,7 +30,9 @@
       "enabled": true,
       "monitorUrl": "https://example.com/health",
       "monitorName": "Production health",
-      "checkFrequency": 180
+      "checkFrequency": 180,
+      "appName": "web",
+      "dataRegion": "us_west"
     },
     "turso": {
       "enabled": true,

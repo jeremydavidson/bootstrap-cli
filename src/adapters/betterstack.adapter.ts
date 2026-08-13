@@ -1,10 +1,18 @@
+import { existsSync } from "node:fs"
+import { join } from "node:path"
+
 import { z } from "zod"
 
 import type {
   ValidationResult,
   WalkthroughData,
 } from "../config/schema.js"
-import { writeBoilerplate } from "../engine/ast.js"
+import {
+  createProject,
+  ensureNamedImport,
+  findEntrypoint,
+  writeBoilerplate,
+} from "../engine/ast.js"
 import { upsertEnvVars } from "../engine/env.js"
 import { fetchJson } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
@@ -15,6 +23,9 @@ export const BetterStackAdapterConfigSchema = z.object({
   monitorUrl: z.string().url(),
   monitorName: z.string().min(1),
   checkFrequency: z.number().int().positive().default(180),
+  appName: z.string().min(1).optional(),
+  teamName: z.string().min(1).optional(),
+  dataRegion: z.enum(["us_west", "germany", "singapore"]).default("us_west"),
 })
 
 export type BetterStackAdapterConfig = z.infer<
@@ -26,29 +37,81 @@ export interface BetterStackSecrets {
   monitorUrl: string
   monitorName: string
   apiToken: string
+  sourceId: string
+  sourceToken: string
+  ingestingHost: string
+  applicationId: string
+  applicationToken: string
+  jsTagToken: string
+  errorsIngestingHost: string
 }
 
-const BetterStackMonitorSchema = z.object({
-  data: z.object({
-    id: z.string(),
-    type: z.string().optional(),
-    attributes: z.object({
-      url: z.string().optional(),
-      pronounceable_name: z.string().optional(),
-      status: z.string().optional(),
-    }).optional(),
-  }),
+const ResourceAttributesSchema = z.object({
+  url: z.string().optional(),
+  pronounceable_name: z.string().optional(),
+  status: z.string().optional(),
+  name: z.string().optional(),
+  token: z.string().optional(),
+  ingesting_host: z.string().optional(),
+  js_tag_token: z.string().optional(),
+  team_name: z.string().nullable().optional(),
+  platform: z.string().optional(),
+}).passthrough()
+
+const ResourceSchema = z.object({
+  id: z.union([z.string(), z.number()]),
+  type: z.string().optional(),
+  attributes: ResourceAttributesSchema.optional(),
 })
+
+const ResourceEnvelopeSchema = z.union([
+  ResourceSchema,
+  z.object({ data: ResourceSchema }),
+])
+
+const ResourceListSchema = z.object({
+  data: z.array(ResourceSchema),
+})
+
+type BetterStackResource = z.infer<typeof ResourceSchema>
+
+function authHeaders(token: string): Record<string, string> {
+  return {
+    Authorization: `Bearer ${token}`,
+  }
+}
+
+function unwrapResource(payload: z.infer<typeof ResourceEnvelopeSchema>): BetterStackResource {
+  if ("data" in payload) {
+    return payload.data
+  }
+  return payload
+}
+
+function resourceId(resource: BetterStackResource): string {
+  return String(resource.id)
+}
+
+function appNameFromConfig(config: BetterStackAdapterConfig): string {
+  return config.appName ?? config.monitorName
+}
+
+function teamQuery(teamName: string | undefined): string {
+  if (!teamName) {
+    return ""
+  }
+  return `?team_name=${encodeURIComponent(teamName)}`
+}
 
 export class BetterStackAdapter
 implements ServiceAdapter<BetterStackAdapterConfig, BetterStackSecrets> {
   readonly id = "betterstack"
-  readonly name = "Better Stack Uptime"
+  readonly name = "Better Stack"
   readonly category = "uptime" as const
-  readonly packages: string[] = []
+  readonly packages = ["@logtail/next"]
 
   async promptOptions(): Promise<BetterStackAdapterConfig> {
-    const { text } = await import("@clack/prompts")
+    const { text, select } = await import("@clack/prompts")
     const monitorUrl = await text({
       message: "URL to monitor",
       placeholder: "https://example.com/health",
@@ -75,20 +138,48 @@ implements ServiceAdapter<BetterStackAdapterConfig, BetterStackSecrets> {
     if (typeof monitorName !== "string") {
       throw new Error("Cancelled")
     }
+    const appNameRaw = await text({
+      message: "Telemetry source / error-tracking application name",
+      initialValue: monitorName,
+    })
     const frequencyRaw = await text({
       message: "Check frequency (seconds)",
       initialValue: "180",
     })
+    const teamNameRaw = await text({
+      message: "Better Stack team name (blank if you only have one team)",
+      placeholder: "optional",
+    })
+    const dataRegion = await select({
+      message: "Telemetry data region",
+      options: [
+        { value: "us_west", label: "US West" },
+        { value: "germany", label: "Germany (EU)" },
+        { value: "singapore", label: "Singapore" },
+      ],
+    })
+    if (typeof dataRegion !== "string") {
+      throw new Error("Cancelled")
+    }
     const checkFrequency =
       typeof frequencyRaw === "string" && Number.parseInt(frequencyRaw, 10) > 0
         ? Number.parseInt(frequencyRaw, 10)
         : 180
+    const teamName = typeof teamNameRaw === "string" && teamNameRaw.trim().length > 0
+      ? teamNameRaw.trim()
+      : undefined
+    const appName = typeof appNameRaw === "string" && appNameRaw.trim().length > 0
+      ? appNameRaw.trim()
+      : monitorName
 
     return {
       enabled: true,
       monitorUrl,
       monitorName,
       checkFrequency,
+      appName,
+      teamName,
+      dataRegion: dataRegion as BetterStackAdapterConfig["dataRegion"],
     }
   }
 
@@ -96,15 +187,67 @@ implements ServiceAdapter<BetterStackAdapterConfig, BetterStackSecrets> {
     config: BetterStackAdapterConfig,
     masterToken: string,
   ): Promise<BetterStackSecrets> {
-    logger.info(`Provisioning Better Stack monitor "${config.monitorName}"…`)
+    const appName = appNameFromConfig(config)
+    logger.info(`Provisioning Better Stack uptime, telemetry, and errors for "${appName}"…`)
 
-    const result = await fetchJson<z.infer<typeof BetterStackMonitorSchema>>(
+    const monitor = await this.upsertMonitor(config, masterToken)
+    const teamName = config.teamName
+      ?? monitor.attributes?.team_name
+      ?? undefined
+    const source = await this.upsertSource(config, masterToken, appName, teamName)
+    const application = await this.upsertApplication(
+      masterToken,
+      appName,
+      resourceId(source),
+      teamName,
+    )
+
+    const ingestingHost = source.attributes?.ingesting_host
+    const sourceToken = source.attributes?.token
+    if (!ingestingHost || !sourceToken) {
+      throw new Error("Better Stack source was created but token/ingesting_host was missing")
+    }
+
+    const jsTagToken = application.attributes?.js_tag_token ?? ""
+    const applicationToken = application.attributes?.token ?? ""
+    if (!jsTagToken) {
+      logger.warn("Better Stack application has no js_tag_token; RUM snippet will be skipped")
+    }
+
+    logger.success(
+      `Better Stack ready: monitor ${resourceId(monitor)}, source ${resourceId(source)}, app ${resourceId(application)}`,
+    )
+
+    return {
+      monitorId: resourceId(monitor),
+      monitorUrl: config.monitorUrl,
+      monitorName: config.monitorName,
+      apiToken: masterToken,
+      sourceId: resourceId(source),
+      sourceToken,
+      ingestingHost,
+      applicationId: resourceId(application),
+      applicationToken,
+      jsTagToken,
+      errorsIngestingHost: application.attributes?.ingesting_host ?? "",
+    }
+  }
+
+  private async upsertMonitor(
+    config: BetterStackAdapterConfig,
+    masterToken: string,
+  ): Promise<BetterStackResource> {
+    const existing = await this.findMonitor(config, masterToken)
+    if (existing) {
+      logger.info(`Reusing Better Stack monitor ${resourceId(existing)}`)
+      return existing
+    }
+
+    const result = await fetchJson<z.infer<typeof ResourceEnvelopeSchema>>(
       "https://uptime.betterstack.com/api/v2/monitors",
       {
         method: "POST",
-        headers: {
-          Authorization: `Bearer ${masterToken}`,
-        },
+        headers: authHeaders(masterToken),
         body: {
           url: config.monitorUrl,
           pronounceable_name: config.monitorName,
@@ -113,18 +256,191 @@ implements ServiceAdapter<BetterStackAdapterConfig, BetterStackSecrets> {
           request_timeout: 30,
           recovery_period: 0,
           confirmation_period: 0,
+          ...(config.teamName ? { team_name: config.teamName } : {}),
         },
-        schema: BetterStackMonitorSchema,
+        schema: ResourceEnvelopeSchema,
       },
     )
+    return unwrapResource(result)
+  }
 
-    logger.success(`Better Stack monitor ready: ${result.data.id}`)
+  private async findMonitor(
+    config: BetterStackAdapterConfig,
+    masterToken: string,
+  ): Promise<BetterStackResource | undefined> {
+    const params = new URLSearchParams()
+    params.set("url", config.monitorUrl)
+    if (config.teamName) {
+      params.set("team_name", config.teamName)
+    }
+    try {
+      const listed = await fetchJson<z.infer<typeof ResourceListSchema>>(
+        `https://uptime.betterstack.com/api/v2/monitors?${params.toString()}`,
+        {
+          headers: authHeaders(masterToken),
+          schema: ResourceListSchema,
+        },
+      )
+      return listed.data.find((item) => {
+        const url = item.attributes?.url
+        const name = item.attributes?.pronounceable_name
+        return url === config.monitorUrl || name === config.monitorName
+      })
+    } catch (error) {
+      logger.debug(
+        `Listing Better Stack monitors failed: ${error instanceof Error ? error.message : String(error)}`,
+      )
+      return undefined
+    }
+  }
 
-    return {
-      monitorId: result.data.id,
-      monitorUrl: config.monitorUrl,
-      monitorName: config.monitorName,
-      apiToken: masterToken,
+  private async upsertSource(
+    config: BetterStackAdapterConfig,
+    masterToken: string,
+    appName: string,
+    teamName: string | undefined,
+  ): Promise<BetterStackResource> {
+    const existing = await this.findNamedResource(
+      `https://telemetry.betterstack.com/api/v1/sources${teamQuery(teamName)}`,
+      masterToken,
+      appName,
+    )
+    if (existing) {
+      logger.info(`Reusing Better Stack telemetry source ${resourceId(existing)}`)
+      if (existing.attributes?.token && existing.attributes.ingesting_host) {
+        return existing
+      }
+      return this.getSource(resourceId(existing), masterToken)
+    }
+
+    const body: Record<string, unknown> = {
+      name: appName,
+      platform: "javascript",
+      data_region: config.dataRegion,
+    }
+    if (teamName) {
+      body.team_name = teamName
+    }
+
+    try {
+      const created = await fetchJson<z.infer<typeof ResourceEnvelopeSchema>>(
+        "https://telemetry.betterstack.com/api/v1/sources",
+        {
+          method: "POST",
+          headers: authHeaders(masterToken),
+          body,
+          schema: ResourceEnvelopeSchema,
+        },
+      )
+      return unwrapResource(created)
+    } catch (error) {
+      if (needsTeamName(error) && !teamName) {
+        throw new Error(
+          `${error instanceof Error ? error.message : String(error)} — Global API tokens with multiple teams need a team name.`
+          + " Re-run and enter the Better Stack team name (Uptime monitor details show it).",
+        )
+      }
+      throw error
+    }
+  }
+
+  private async getSource(
+    sourceId: string,
+    masterToken: string,
+  ): Promise<BetterStackResource> {
+    const payload = await fetchJson<z.infer<typeof ResourceEnvelopeSchema>>(
+      `https://telemetry.betterstack.com/api/v1/sources/${sourceId}`,
+      {
+        headers: authHeaders(masterToken),
+        schema: ResourceEnvelopeSchema,
+      },
+    )
+    return unwrapResource(payload)
+  }
+
+  private async upsertApplication(
+    masterToken: string,
+    appName: string,
+    sourceId: string,
+    teamName: string | undefined,
+  ): Promise<BetterStackResource> {
+    const existing = await this.findNamedResource(
+      `https://errors.betterstack.com/api/v1/applications${teamQuery(teamName)}`,
+      masterToken,
+      appName,
+    )
+    if (existing) {
+      logger.info(`Reusing Better Stack errors application ${resourceId(existing)}`)
+      if (existing.attributes?.js_tag_token) {
+        return existing
+      }
+      return this.getApplication(resourceId(existing), masterToken)
+    }
+
+    const body: Record<string, unknown> = {
+      name: appName,
+      platform: "next_js_errors",
+      correlate_with_source_id: sourceId,
+    }
+    if (teamName) {
+      body.team_name = teamName
+    }
+
+    try {
+      const created = await fetchJson<z.infer<typeof ResourceEnvelopeSchema>>(
+        "https://errors.betterstack.com/api/v1/applications",
+        {
+          method: "POST",
+          headers: authHeaders(masterToken),
+          body,
+          schema: ResourceEnvelopeSchema,
+        },
+      )
+      return unwrapResource(created)
+    } catch (error) {
+      if (needsTeamName(error) && !teamName) {
+        throw new Error(
+          `${error instanceof Error ? error.message : String(error)} — Global API tokens with multiple teams need a team name.`
+          + " Re-run and enter the Better Stack team name.",
+        )
+      }
+      throw error
+    }
+  }
+
+  private async getApplication(
+    applicationId: string,
+    masterToken: string,
+  ): Promise<BetterStackResource> {
+    const payload = await fetchJson<z.infer<typeof ResourceEnvelopeSchema>>(
+      `https://errors.betterstack.com/api/v1/applications/${applicationId}`,
+      {
+        headers: authHeaders(masterToken),
+        schema: ResourceEnvelopeSchema,
+      },
+    )
+    return unwrapResource(payload)
+  }
+
+  private async findNamedResource(
+    url: string,
+    masterToken: string,
+    name: string,
+  ): Promise<BetterStackResource | undefined> {
+    try {
+      const listed = await fetchJson<z.infer<typeof ResourceListSchema>>(
+        url,
+        {
+          headers: authHeaders(masterToken),
+          schema: ResourceListSchema,
+        },
+      )
+      return listed.data.find((item) => item.attributes?.name === name)
+    } catch (error) {
+      logger.debug(
+        `Listing Better Stack resources at ${url} failed: ${error instanceof Error ? error.message : String(error)}`,
+      )
+      return undefined
     }
   }
 
@@ -133,23 +449,73 @@ implements ServiceAdapter<BetterStackAdapterConfig, BetterStackSecrets> {
     secrets: BetterStackSecrets,
     _config: BetterStackAdapterConfig,
   ): Promise<void> {
+    const ingestingUrl = secrets.ingestingHost
+      ? `https://${secrets.ingestingHost.replace(/^https?:\/\//, "")}`
+      : ""
+
     upsertEnvVars(targetDir, {
       BETTERSTACK_MONITOR_ID: secrets.monitorId,
       BETTERSTACK_MONITOR_URL: secrets.monitorUrl,
+      BETTERSTACK_SOURCE_ID: secrets.sourceId ?? "",
+      BETTERSTACK_APPLICATION_ID: secrets.applicationId ?? "",
+      NEXT_PUBLIC_BETTER_STACK_SOURCE_TOKEN: secrets.sourceToken ?? "",
+      NEXT_PUBLIC_BETTER_STACK_INGESTING_URL: ingestingUrl,
+      NEXT_PUBLIC_BETTER_STACK_PROXY_PATH: "/betterstack",
+      NEXT_PUBLIC_BETTER_STACK_JS_TAG_TOKEN: secrets.jsTagToken ?? "",
     })
 
     writeBoilerplate(
       targetDir,
       "lib/betterstack.ts",
       `/**
- * Better Stack uptime monitor metadata written by bootstrap-cli.
+ * Better Stack uptime, telemetry, and error-tracking metadata written by bootstrap-cli.
  */
 export const betterStackMonitor = {
   id: process.env.BETTERSTACK_MONITOR_ID,
   url: process.env.BETTERSTACK_MONITOR_URL,
 } as const
+
+export const betterStackTelemetry = {
+  sourceId: process.env.BETTERSTACK_SOURCE_ID,
+  ingestingUrl: process.env.NEXT_PUBLIC_BETTER_STACK_INGESTING_URL,
+} as const
+
+export const betterStackErrors = {
+  applicationId: process.env.BETTERSTACK_APPLICATION_ID,
+} as const
 `,
     )
+
+    if (!secrets.sourceToken) {
+      return
+    }
+
+    writeBoilerplate(
+      targetDir,
+      "components/betterstack-rum.tsx",
+      betterStackRumSource(),
+    )
+
+    const entry = findEntrypoint(targetDir)
+    const routesRoot = resolveAppDir(targetDir, entry)
+    writeBoilerplate(
+      targetDir,
+      join(relativeToTarget(targetDir, routesRoot), "betterstack/logs/route.ts"),
+      "export { POST } from \"@logtail/next/proxy\"\n",
+    )
+    writeBoilerplate(
+      targetDir,
+      join(relativeToTarget(targetDir, routesRoot), "betterstack/web-vitals/route.ts"),
+      "export { POST } from \"@logtail/next/proxy\"\n",
+    )
+    writeBoilerplate(
+      targetDir,
+      join(relativeToTarget(targetDir, routesRoot), "error.tsx"),
+      betterStackErrorPageSource(),
+    )
+
+    await wrapNextConfigWithBetterStack(targetDir)
+    await injectLayoutComponents(targetDir, entry)
   }
 
   async validate(
@@ -157,22 +523,20 @@ export const betterStackMonitor = {
     _config: BetterStackAdapterConfig,
   ): Promise<ValidationResult> {
     try {
-      const monitor = await fetchJson<z.infer<typeof BetterStackMonitorSchema>>(
+      const monitor = await fetchJson<z.infer<typeof ResourceEnvelopeSchema>>(
         `https://uptime.betterstack.com/api/v2/monitors/${secrets.monitorId}`,
         {
-          headers: {
-            Authorization: `Bearer ${secrets.apiToken}`,
-          },
-          schema: BetterStackMonitorSchema,
+          headers: authHeaders(secrets.apiToken),
+          schema: ResourceEnvelopeSchema,
         },
       )
-
-      const status = monitor.data.attributes?.status ?? "unknown"
+      const status = unwrapResource(monitor).attributes?.status ?? "unknown"
       const pingDetails = await pingMonitorUrl(secrets.monitorUrl)
+      const ingestDetails = await pingTelemetryIngest(secrets)
 
       return {
         success: true,
-        details: `${pingDetails}; Better Stack monitor ${secrets.monitorId} status: ${status}`,
+        details: `${pingDetails}; monitor ${secrets.monitorId} status: ${status}; ${ingestDetails}`,
       }
     } catch (error) {
       return {
@@ -186,13 +550,11 @@ export const betterStackMonitor = {
     secrets: BetterStackSecrets,
     _config: BetterStackAdapterConfig,
   ): Promise<WalkthroughData> {
-    const monitor = await fetchJson<z.infer<typeof BetterStackMonitorSchema>>(
+    const monitor = await fetchJson<z.infer<typeof ResourceEnvelopeSchema>>(
       `https://uptime.betterstack.com/api/v2/monitors/${secrets.monitorId}`,
       {
-        headers: {
-          Authorization: `Bearer ${secrets.apiToken}`,
-        },
-        schema: BetterStackMonitorSchema,
+        headers: authHeaders(secrets.apiToken),
+        schema: ResourceEnvelopeSchema,
       },
     )
 
@@ -201,14 +563,166 @@ export const betterStackMonitor = {
       dashboardUrl: `https://uptime.betterstack.com/monitors/${secrets.monitorId}`,
       liveStatus: {
         monitorId: secrets.monitorId,
-        status: monitor.data.attributes?.status ?? "unknown",
+        status: unwrapResource(monitor).attributes?.status ?? "unknown",
         url: secrets.monitorUrl,
+        sourceId: secrets.sourceId,
+        applicationId: secrets.applicationId,
+        rum: secrets.jsTagToken ? "js-tag injected" : "missing js_tag_token",
+        telemetryDashboard: "https://betterstack.com/logs",
+        errorsDashboard: "https://betterstack.com/errors",
       },
     }
   }
 }
 
 export const betterstackAdapter = new BetterStackAdapter()
+
+function needsTeamName(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return /team(_name)?/i.test(message)
+}
+
+function resolveAppDir(targetDir: string, entry: string | undefined): string {
+  if (entry?.includes(`${join("src", "app")}`) || entry?.includes("src/app/")) {
+    return join(targetDir, "src", "app")
+  }
+  return join(targetDir, "app")
+}
+
+function relativeToTarget(targetDir: string, absolute: string): string {
+  return absolute.startsWith(targetDir)
+    ? absolute.slice(targetDir.length).replace(/^[/\\]/, "")
+    : absolute
+}
+
+function betterStackRumSource(): string {
+  return `/**
+ * Better Stack JS tag for Error Tracking and Real User Monitoring.
+ * Do not load this alongside a standalone Sentry browser SDK on the same page
+ * if Better Stack session replay collides with @sentry/nextjs — prefer one RUM SDK.
+ */
+import Script from "next/script"
+
+export function BetterStackRum() {
+  const token = process.env.NEXT_PUBLIC_BETTER_STACK_JS_TAG_TOKEN
+  if (!token) {
+    return null
+  }
+
+  const environment = process.env.NODE_ENV ?? "development"
+
+  return (
+    <Script id="betterstack-js-tag" strategy="afterInteractive">
+      {\`!function(b,e,t,r){b[t]=b[t]||function(){(b[t].q=b[t].q||[]).push(arguments)};b[t].l=+new Date;var s=e.createElement("script");s.async=1;s.crossOrigin="anonymous";s.src="https://betterstack.net/b.js?t="+r;(e.head||e.getElementsByTagName("head")[0]).appendChild(s)}(window,document,"betterstack",\${JSON.stringify(token)});betterstack("init",{environment:\${JSON.stringify(environment)}});\`}
+    </Script>
+  )
+}
+`
+}
+
+function betterStackErrorPageSource(): string {
+  return `"use client"
+
+import { LogLevel } from "@logtail/next"
+import { useLogger } from "@logtail/next/hooks"
+import { usePathname } from "next/navigation"
+
+export default function ErrorPage({
+  error,
+}: {
+  error: Error & { digest?: string }
+}) {
+  const pathname = usePathname()
+  const log = useLogger({ source: "error.tsx" })
+  log.logHttpRequest(
+    LogLevel.error,
+    error.message,
+    {
+      host: typeof window === "undefined" ? "" : window.location.href,
+      path: pathname,
+      statusCode: 500,
+    },
+    {
+      error: error.name,
+      stack: error.stack,
+      digest: error.digest,
+    },
+  )
+
+  return (
+    <div>
+      <h1>Something went wrong</h1>
+      <p>{error.message}</p>
+    </div>
+  )
+}
+`
+}
+
+async function wrapNextConfigWithBetterStack(targetDir: string): Promise<void> {
+  const relative = ["next.config.ts", "next.config.mjs", "next.config.js"]
+    .find((name) => existsSync(join(targetDir, name)))
+  if (!relative) {
+    writeBoilerplate(
+      targetDir,
+      "next.config.ts",
+      `import { withBetterStack } from "@logtail/next"
+
+const nextConfig = {}
+
+export default withBetterStack(nextConfig)
+`,
+    )
+    return
+  }
+
+  const project = createProject(targetDir)
+  const sourceFile = project.addSourceFileAtPathIfExists(join(targetDir, relative))
+    ?? project.addSourceFileAtPath(join(targetDir, relative))
+  if (sourceFile.getFullText().includes("withBetterStack")) {
+    return
+  }
+  ensureNamedImport(sourceFile, "@logtail/next", ["withBetterStack"])
+  const assignments = sourceFile.getExportAssignments()
+  if (assignments.length === 0) {
+    logger.warn(`Could not wrap ${relative} with withBetterStack; export default was not found`)
+    await sourceFile.save()
+    return
+  }
+  for (const assignment of assignments) {
+    const expression = assignment.getExpression()
+    if (!expression) {
+      continue
+    }
+    assignment.setExpression(`withBetterStack(${expression.getText()})`)
+  }
+  await sourceFile.save()
+  logger.success(`Wrapped ${relative} with withBetterStack`)
+}
+
+async function injectLayoutComponents(
+  targetDir: string,
+  entry: string | undefined,
+): Promise<void> {
+  if (!entry || (!entry.includes("layout") && !entry.includes("_app"))) {
+    return
+  }
+  const project = createProject(targetDir)
+  const sourceFile = project.addSourceFileAtPathIfExists(entry)
+    ?? project.addSourceFileAtPath(entry)
+  ensureNamedImport(sourceFile, "@/components/betterstack-rum", ["BetterStackRum"])
+  ensureNamedImport(sourceFile, "@logtail/next/webVitals", ["BetterStackWebVitals"])
+  const text = sourceFile.getFullText()
+  if (!text.includes("<BetterStackRum")) {
+    sourceFile.replaceWithText(
+      text.replace(
+        "{children}",
+        "<BetterStackRum />\n        <BetterStackWebVitals />\n        {children}",
+      ),
+    )
+  }
+  await sourceFile.save()
+}
 
 /**
  * Best-effort ping of the monitored URL. Site TLS/network failures must not
@@ -228,5 +742,35 @@ async function pingMonitorUrl(url: string): Promise<string> {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error)
     return `Site ping failed (${message})`
+  }
+}
+
+async function pingTelemetryIngest(secrets: BetterStackSecrets): Promise<string> {
+  if (!secrets.sourceToken || !secrets.ingestingHost) {
+    return "telemetry ingest skipped (no source token)"
+  }
+  const host = secrets.ingestingHost.replace(/^https?:\/\//, "")
+  try {
+    const response = await fetch(`https://${host}`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${secrets.sourceToken}`,
+      },
+      body: JSON.stringify({
+        dt: new Date().toISOString(),
+        message: "bootstrap-cli $bootstrap_test",
+        level: "info",
+      }),
+      signal: AbortSignal.timeout(8000),
+    })
+    if (!response.ok) {
+      const body = await response.text()
+      return `telemetry ingest ${response.status}: ${body.slice(0, 80)}`
+    }
+    return "telemetry ingest accepted"
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    return `telemetry ingest failed (${message})`
   }
 }
