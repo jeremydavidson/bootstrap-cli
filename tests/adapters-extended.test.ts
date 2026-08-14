@@ -34,6 +34,7 @@ vi.mock("../src/engine/installer.js", async (importOriginal) => {
 })
 
 import { BetterStackAdapter } from "../src/adapters/betterstack.adapter.js"
+import { extractBrevoDnsRecords } from "../src/adapters/brevo.adapter.js"
 import { listAdapters } from "../src/adapters/index.js"
 import { PostHogAdapter } from "../src/adapters/posthog.adapter.js"
 import { ResendAdapter } from "../src/adapters/resend.adapter.js"
@@ -270,6 +271,29 @@ describe("Brevo domain onboarding", () => {
     expect(text).toContain("TXT\tmail._domainkey\tk=rsa;p=TESTKEY")
   })
 
+  it("extracts DNS records when status is numeric", () => {
+    const records = extractBrevoDnsRecords({
+      domain: "hnvy.com",
+      dns_records: {
+        brevo_code: {
+          type: "TXT",
+          host_name: null,
+          value: "brevo-code:abc",
+          status: 1,
+        },
+        dkim_record: {
+          type: "TXT",
+          host_name: "mail._domainkey.",
+          value: "k=rsa;p=TEST",
+          status: 0,
+        },
+      },
+    })
+    expect(records).toHaveLength(2)
+    expect(records[0]?.hostName).toBe("@")
+    expect(records[0]?.status).toBe(true)
+  })
+
   it("provisions a domain, writes DNS config, and validates pending auth", async () => {
     globalThis.fetch = vi.fn()
       .mockResolvedValueOnce({
@@ -475,6 +499,8 @@ describe("Brevo domain onboarding", () => {
     expect(secrets.domainName).toBe("hnvy.com")
     expect(secrets.senderId).toBe("12")
     expect(secrets.fromEmail).toBe("hello@hnvy.com")
+    expect(secrets.dnsRecords.length).toBeGreaterThan(0)
+    expect(secrets.dnsRecords[0]?.value).toContain("brevo-code")
   })
 })
 

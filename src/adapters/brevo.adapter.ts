@@ -95,35 +95,34 @@ export interface BrevoSecrets {
 }
 
 const BrevoDnsRecordSchema = z.object({
-  host_name: z.string().optional().default(""),
-  type: z.string(),
-  value: z.string(),
-  status: z.boolean().optional().default(false),
-})
+  host_name: z.union([z.string(), z.null()]).optional().transform((v) => v ?? ""),
+  type: z.union([z.string(), z.number()]).transform((v) => String(v)),
+  value: z.union([z.string(), z.number()]).transform((v) => String(v)),
+  status: z.union([z.boolean(), z.number(), z.null()]).optional()
+    .transform((v) => Boolean(v)),
+}).passthrough()
+
+const BrevoDnsRecordsObjectSchema = z.object({
+  brevo_code: BrevoDnsRecordSchema.optional(),
+  dkim_record: BrevoDnsRecordSchema.optional(),
+  dmarc_record: BrevoDnsRecordSchema.optional(),
+}).passthrough()
 
 const BrevoCreateDomainSchema = z.object({
   id: z.union([z.string(), z.number()]),
   domain_name: z.string(),
   message: z.string().optional(),
   domain_provider: z.string().optional(),
-  dns_records: z.object({
-    brevo_code: BrevoDnsRecordSchema.optional(),
-    dkim_record: BrevoDnsRecordSchema.optional(),
-    dmarc_record: BrevoDnsRecordSchema.optional(),
-  }).optional(),
-})
+  dns_records: BrevoDnsRecordsObjectSchema.optional(),
+}).passthrough()
 
 const BrevoDomainConfigSchema = z.object({
   domain: z.string().optional(),
   domain_name: z.string().optional(),
   verified: z.boolean().optional(),
   authenticated: z.boolean().optional(),
-  dns_records: z.object({
-    brevo_code: BrevoDnsRecordSchema.optional(),
-    dkim_record: BrevoDnsRecordSchema.optional(),
-    dmarc_record: BrevoDnsRecordSchema.optional(),
-  }).optional(),
-})
+  dns_records: BrevoDnsRecordsObjectSchema.optional(),
+}).passthrough()
 
 const BrevoSenderSchema = z.object({
   id: z.union([z.string(), z.number()]),
@@ -146,25 +145,46 @@ const BrevoDomainsListSchema = z.object({
 })
 
 function toDnsRecords(
-  dns?: z.infer<typeof BrevoCreateDomainSchema>["dns_records"],
+  dns?: z.infer<typeof BrevoDnsRecordsObjectSchema> | null,
 ): BrevoDnsRecord[] {
-  if (!dns) {
+  if (!dns || typeof dns !== "object") {
     return []
   }
   const records: BrevoDnsRecord[] = []
   for (const key of ["brevo_code", "dkim_record", "dmarc_record"] as const) {
     const record = dns[key]
-    if (!record) {
+    if (!record || typeof record !== "object") {
       continue
     }
+    const type = "type" in record ? String(record.type ?? "") : ""
+    const value = "value" in record ? String(record.value ?? "") : ""
+    if (!type || !value) {
+      continue
+    }
+    const hostRaw = "host_name" in record ? record.host_name : ""
     records.push({
-      type: record.type,
-      hostName: record.host_name || "@",
-      value: record.value,
-      status: Boolean(record.status),
+      type,
+      hostName: hostRaw == null || hostRaw === "" ? "@" : String(hostRaw),
+      value,
+      status: Boolean("status" in record ? record.status : false),
     })
   }
   return records
+}
+
+/**
+ * Best-effort DNS extraction when Zod schema validation rejects the payload.
+ */
+export function extractBrevoDnsRecords(payload: unknown): BrevoDnsRecord[] {
+  if (!payload || typeof payload !== "object") {
+    return []
+  }
+  const root = payload as Record<string, unknown>
+  const dns = root.dns_records
+  if (!dns || typeof dns !== "object") {
+    return []
+  }
+  return toDnsRecords(dns as z.infer<typeof BrevoDnsRecordsObjectSchema>)
 }
 
 function brevoHeaders(apiKey: string): Record<string, string> {
@@ -282,21 +302,25 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
     let authenticated = false
 
     try {
-      const detail = await fetchJson<z.infer<typeof BrevoDomainConfigSchema>>(
-        `https://api.brevo.com/v3/senders/domains/${encodeURIComponent(config.domain)}`,
-        {
-          headers: brevoHeaders(apiKey),
-          schema: BrevoDomainConfigSchema,
-        },
-      )
-      verified = Boolean(detail.verified)
-      authenticated = Boolean(detail.authenticated)
-      const refreshed = toDnsRecords(detail.dns_records)
-      if (refreshed.length > 0) {
-        dnsRecords = refreshed
+      const detail = await this.getDomainConfig(config.domain, apiKey)
+      if (detail) {
+        verified = Boolean(detail.verified)
+        authenticated = Boolean(detail.authenticated)
+        const refreshed = toDnsRecords(detail.dns_records)
+        if (refreshed.length > 0) {
+          dnsRecords = refreshed
+        }
       }
-    } catch {
-      logger.debug("Could not refresh Brevo domain configuration yet")
+    } catch (error) {
+      logger.debug(
+        `Could not refresh Brevo domain configuration yet: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+
+    if (dnsRecords.length === 0) {
+      logger.warn(
+        "Brevo returned no parseable DNS records from the domain config API; check the dashboard if records are missing below",
+      )
     }
 
     const dnsInstructions = formatBrevoDnsInstructions(created.domain_name, dnsRecords)
@@ -322,8 +346,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
         logger.success(`Authenticated Brevo domain ${config.domain}`)
       } catch (error) {
         logger.warn(
-          `Brevo authenticate deferred (add DNS first): ${error instanceof Error ? error.message : String(error)
-          }`,
+          `Brevo authenticate deferred (add DNS first): ${error instanceof Error ? error.message : String(error)}`,
         )
       }
     }
@@ -426,14 +449,38 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
     apiKey: string,
   ): Promise<z.infer<typeof BrevoDomainConfigSchema> | undefined> {
     try {
-      return await fetchJson<z.infer<typeof BrevoDomainConfigSchema>>(
+      const raw = await fetchJson<unknown>(
         `https://api.brevo.com/v3/senders/domains/${encodeURIComponent(domain)}`,
         {
           headers: brevoHeaders(apiKey),
-          schema: BrevoDomainConfigSchema,
         },
       )
-    } catch {
+      const parsed = BrevoDomainConfigSchema.safeParse(raw)
+      if (parsed.success) {
+        return parsed.data
+      }
+      logger.warn(
+        `Brevo domain config schema mismatch for ${domain}; extracting DNS records best-effort`,
+      )
+      const dnsRecords = extractBrevoDnsRecords(raw)
+      if (dnsRecords.length === 0 && raw && typeof raw === "object") {
+        logger.debug(
+          `Raw Brevo domain keys: ${Object.keys(raw as Record<string, unknown>).join(", ")}`,
+        )
+      }
+      const root = raw && typeof raw === "object"
+        ? raw as Record<string, unknown>
+        : {}
+      return {
+        domain: typeof root.domain === "string" ? root.domain : domain,
+        verified: Boolean(root.verified),
+        authenticated: Boolean(root.authenticated),
+        dns_records: root.dns_records as z.infer<typeof BrevoDnsRecordsObjectSchema> | undefined,
+      }
+    } catch (error) {
+      logger.debug(
+        `Could not fetch Brevo domain config for ${domain}: ${error instanceof Error ? error.message : String(error)}`,
+      )
       return undefined
     }
   }
@@ -473,8 +520,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
         }
       }
       logger.warn(
-        `Brevo sender ${fromEmail} could not be created: ${error instanceof Error ? error.message : String(error)
-        }`,
+        `Brevo sender ${fromEmail} could not be created: ${error instanceof Error ? error.message : String(error)}`,
       )
       return undefined
     }

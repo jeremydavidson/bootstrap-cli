@@ -72,9 +72,13 @@ const SentryKeysResponseSchema = z.array(SentryKeySchema)
 const BLANK_TEAM_VALUES = new Set([
   "",
   "leave blank to skip",
+  "leave blank to auto-detect",
   "skip",
   "none",
   "n/a",
+  "optional",
+  "my-team",
+  "blank",
 ])
 
 const CONTROL_PLANE_HOST = "https://sentry.io"
@@ -180,7 +184,7 @@ interface SentryApiContext {
 }
 
 export class SentryAdapter
-  implements ServiceAdapter<SentryAdapterConfig, SentrySecrets> {
+implements ServiceAdapter<SentryAdapterConfig, SentrySecrets> {
   readonly id = "sentry"
   readonly name = "Sentry"
   readonly category = "observability" as const
@@ -249,8 +253,8 @@ export class SentryAdapter
       throw new Error("Cancelled")
     }
     const teamSlugRaw = await text({
-      message: "Sentry team slug (recommended for create; blank to auto-detect)",
-      placeholder: "my-team",
+      message: `Sentry team slug (blank to use "${orgSlug}")`,
+      placeholder: orgSlug,
     })
     const platform = await select({
       message: "Sentry platform",
@@ -510,10 +514,21 @@ export class SentryAdapter
         return exact.slug
       }
       logger.warn(
-        `Sentry team "${requested}" was not found; ${teams.length > 0 ? `using "${teams[0]?.slug}"` : "creating without a team"}`,
+        `Sentry team "${requested}" was not found; falling back to org/default team`,
       )
     }
-    return teams[0]?.slug ?? requested
+
+    const orgMatch = teams.find((team) => team.slug === context.orgSlug)
+    if (orgMatch) {
+      logger.info(`Using Sentry team "${orgMatch.slug}" (matches org slug)`)
+      return orgMatch.slug
+    }
+    if (teams[0]?.slug) {
+      logger.info(`Using Sentry team "${teams[0].slug}"`)
+      return teams[0].slug
+    }
+    logger.info(`Using Sentry org slug "${context.orgSlug}" as team`)
+    return context.orgSlug
   }
 
   private async listTeams(

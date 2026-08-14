@@ -14,9 +14,49 @@ import {
   writeBoilerplate,
 } from "../engine/ast.js"
 import { upsertEnvVars } from "../engine/env.js"
-import { fetchJson } from "../engine/http.js"
+import { fetchJson, HttpError } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
+
+const DEFAULT_BETTER_STACK_TEAM = "Your team"
+
+const BLANK_TEAM_VALUES = new Set([
+  "",
+  "optional",
+  "skip",
+  "none",
+  "n/a",
+  "blank",
+  "leave blank",
+  "leave blank if only one team",
+])
+
+/**
+ * Treats prompt placeholders / blank answers as unset.
+ */
+export function normalizeOptionalTeamName(value: unknown): string | undefined {
+  if (typeof value !== "string") {
+    return undefined
+  }
+  const trimmed = value.trim()
+  if (!trimmed || BLANK_TEAM_VALUES.has(trimmed.toLowerCase())) {
+    return undefined
+  }
+  return trimmed
+}
+
+/**
+ * Parses `Available teams: "A", "B"` from Better Stack 422 bodies.
+ */
+export function parseAvailableBetterStackTeams(message: string): string[] {
+  const match = /Available teams:\s*(.+)$/i.exec(message.replace(/\s+/g, " ").trim())
+  if (!match?.[1]) {
+    return []
+  }
+  return [...match[1].matchAll(/"([^"]+)"/g)]
+    .map((entry) => entry[1])
+    .filter((name): name is string => Boolean(name))
+}
 
 export const BetterStackAdapterConfigSchema = z.object({
   enabled: z.boolean().default(true),
@@ -104,7 +144,7 @@ function teamQuery(teamName: string | undefined): string {
 }
 
 export class BetterStackAdapter
-  implements ServiceAdapter<BetterStackAdapterConfig, BetterStackSecrets> {
+implements ServiceAdapter<BetterStackAdapterConfig, BetterStackSecrets> {
   readonly id = "betterstack"
   readonly name = "Better Stack"
   readonly category = "uptime" as const
@@ -147,8 +187,8 @@ export class BetterStackAdapter
       initialValue: "180",
     })
     const teamNameRaw = await text({
-      message: "Better Stack team name (blank if you only have one team)",
-      placeholder: "optional",
+      message: `Better Stack team name (blank to auto-detect; default "${DEFAULT_BETTER_STACK_TEAM}")`,
+      placeholder: DEFAULT_BETTER_STACK_TEAM,
     })
     const dataRegion = await select({
       message: "Telemetry data region",
@@ -165,9 +205,7 @@ export class BetterStackAdapter
       typeof frequencyRaw === "string" && Number.parseInt(frequencyRaw, 10) > 0
         ? Number.parseInt(frequencyRaw, 10)
         : 180
-    const teamName = typeof teamNameRaw === "string" && teamNameRaw.trim().length > 0
-      ? teamNameRaw.trim()
-      : undefined
+    const teamName = normalizeOptionalTeamName(teamNameRaw)
     const appName = typeof appNameRaw === "string" && appNameRaw.trim().length > 0
       ? appNameRaw.trim()
       : monitorName
@@ -190,11 +228,13 @@ export class BetterStackAdapter
     const appName = appNameFromConfig(config)
     logger.info(`Provisioning Better Stack uptime, telemetry, and errors for "${appName}"…`)
 
-    const monitor = await this.upsertMonitor(config, masterToken)
-    const teamName = config.teamName
-      ?? monitor.attributes?.team_name
-      ?? undefined
-    const source = await this.upsertSource(config, masterToken, appName, teamName)
+    const teamName = await this.resolveTeamName(config, masterToken)
+    const configWithTeam: BetterStackAdapterConfig = {
+      ...config,
+      teamName,
+    }
+    const monitor = await this.upsertMonitor(configWithTeam, masterToken)
+    const source = await this.upsertSource(configWithTeam, masterToken, appName, teamName)
     const application = await this.upsertApplication(
       masterToken,
       appName,
@@ -233,6 +273,48 @@ export class BetterStackAdapter
     }
   }
 
+  private async resolveTeamName(
+    config: BetterStackAdapterConfig,
+    masterToken: string,
+  ): Promise<string> {
+    const requested = normalizeOptionalTeamName(config.teamName)
+    if (requested) {
+      logger.info(`Using Better Stack team "${requested}"`)
+      return requested
+    }
+
+    try {
+      const listed = await fetchJson<z.infer<typeof ResourceListSchema>>(
+        "https://uptime.betterstack.com/api/v2/monitors?per_page=50",
+        {
+          headers: authHeaders(masterToken),
+          schema: ResourceListSchema,
+        },
+      )
+      const fromMonitor = listed.data
+        .map((item) => normalizeOptionalTeamName(item.attributes?.team_name))
+        .find((name): name is string => Boolean(name))
+      if (fromMonitor) {
+        logger.info(`Detected Better Stack team "${fromMonitor}" from existing monitors`)
+        return fromMonitor
+      }
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 422) {
+        const available = parseAvailableBetterStackTeams(`${error.body} ${error.message}`)
+        if (available[0]) {
+          logger.info(`Detected Better Stack team "${available[0]}" from API error`)
+          return available[0]
+        }
+      }
+      logger.debug(
+        `Could not auto-detect Better Stack team: ${error instanceof Error ? error.message : String(error)}`,
+      )
+    }
+
+    logger.info(`Using default Better Stack team "${DEFAULT_BETTER_STACK_TEAM}"`)
+    return DEFAULT_BETTER_STACK_TEAM
+  }
+
   private async upsertMonitor(
     config: BetterStackAdapterConfig,
     masterToken: string,
@@ -243,35 +325,68 @@ export class BetterStackAdapter
       return existing
     }
 
-    const result = await fetchJson<z.infer<typeof ResourceEnvelopeSchema>>(
-      "https://uptime.betterstack.com/api/v2/monitors",
-      {
-        method: "POST",
-        headers: authHeaders(masterToken),
-        body: {
-          url: config.monitorUrl,
-          pronounceable_name: config.monitorName,
-          monitor_type: "status",
-          check_frequency: config.checkFrequency,
-          request_timeout: 30,
-          recovery_period: 0,
-          confirmation_period: 0,
-          ...(config.teamName ? { team_name: config.teamName } : {}),
+    const teamName = normalizeOptionalTeamName(config.teamName)
+    const body: Record<string, unknown> = {
+      url: config.monitorUrl,
+      pronounceable_name: config.monitorName,
+      monitor_type: "status",
+      check_frequency: config.checkFrequency,
+      request_timeout: 30,
+      recovery_period: 0,
+      confirmation_period: 0,
+    }
+    if (teamName) {
+      body.team_name = teamName
+    }
+
+    try {
+      const result = await fetchJson<z.infer<typeof ResourceEnvelopeSchema>>(
+        "https://uptime.betterstack.com/api/v2/monitors",
+        {
+          method: "POST",
+          headers: authHeaders(masterToken),
+          body,
+          schema: ResourceEnvelopeSchema,
         },
-        schema: ResourceEnvelopeSchema,
-      },
-    )
-    return unwrapResource(result)
+      )
+      return unwrapResource(result)
+    } catch (error) {
+      if (!(error instanceof HttpError) || error.status !== 422) {
+        throw error
+      }
+      const available = parseAvailableBetterStackTeams(`${error.body} ${error.message}`)
+      const fallback = available[0] ?? DEFAULT_BETTER_STACK_TEAM
+      if (teamName === fallback) {
+        throw error
+      }
+      logger.warn(
+        `Better Stack rejected team "${teamName ?? "(none)"}"; retrying with "${fallback}"`,
+      )
+      const retry = await fetchJson<z.infer<typeof ResourceEnvelopeSchema>>(
+        "https://uptime.betterstack.com/api/v2/monitors",
+        {
+          method: "POST",
+          headers: authHeaders(masterToken),
+          body: {
+            ...body,
+            team_name: fallback,
+          },
+          schema: ResourceEnvelopeSchema,
+        },
+      )
+      return unwrapResource(retry)
+    }
   }
 
   private async findMonitor(
     config: BetterStackAdapterConfig,
     masterToken: string,
   ): Promise<BetterStackResource | undefined> {
+    const teamName = normalizeOptionalTeamName(config.teamName)
     const params = new URLSearchParams()
     params.set("url", config.monitorUrl)
-    if (config.teamName) {
-      params.set("team_name", config.teamName)
+    if (teamName) {
+      params.set("team_name", teamName)
     }
     try {
       const listed = await fetchJson<z.infer<typeof ResourceListSchema>>(

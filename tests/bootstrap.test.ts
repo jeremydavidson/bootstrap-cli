@@ -4,7 +4,11 @@ import { join } from "node:path"
 
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-import { BetterStackAdapter } from "../src/adapters/betterstack.adapter.js"
+import {
+  BetterStackAdapter,
+  normalizeOptionalTeamName,
+  parseAvailableBetterStackTeams,
+} from "../src/adapters/betterstack.adapter.js"
 import { PostHogAdapter } from "../src/adapters/posthog.adapter.js"
 import { ResendAdapter } from "../src/adapters/resend.adapter.js"
 import {
@@ -359,6 +363,52 @@ describe("SentryAdapter", () => {
     expect(secrets.apiBaseUrl).toBe("https://us.sentry.io")
   })
 
+  it("ignores placeholder team slugs and defaults to the org slug", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = init?.method ?? "GET"
+      if (url.includes("/organizations/disrupt-dev/?detailed=0")) {
+        return jsonOk({
+          slug: "disrupt-dev",
+          links: { regionUrl: "https://us.sentry.io" },
+        })
+      }
+      if (url.includes("/organizations/disrupt-dev/teams/") && method === "GET") {
+        return jsonOk([{ slug: "disrupt-dev", name: "disrupt-dev" }])
+      }
+      if (url.includes("/teams/disrupt-dev/disrupt-dev/projects/") && method === "POST") {
+        return jsonOk({ id: "42", slug: "setup-tailwind", name: "setup-tailwind" }, 201)
+      }
+      if (url.endsWith("/keys/") && method === "GET") {
+        return jsonOk([
+          { dsn: { public: "https://abc@o123.ingest.us.sentry.io/42" } },
+        ])
+      }
+      return jsonErr(404, `unmocked ${method} ${url}`)
+    })
+    globalThis.fetch = fetchMock as unknown as typeof fetch
+
+    const adapter = new SentryAdapter()
+    const secrets = await adapter.provision(
+      {
+        enabled: true,
+        mode: "create",
+        orgSlug: "disrupt-dev",
+        projectName: "setup-tailwind",
+        teamSlug: "my-team",
+        platform: "javascript-nextjs",
+      },
+      "sntrys_token",
+    )
+
+    expect(secrets.projectSlug).toBe("setup-tailwind")
+    expect(fetchMock.mock.calls.some(([request, init]) => {
+      const url = String(request)
+      return url.includes("/teams/disrupt-dev/disrupt-dev/projects/")
+        && (init?.method ?? "GET") === "POST"
+    })).toBe(true)
+  })
+
   it("builds a valid ingest envelope", () => {
     const dsn = "https://pubkey@o123.ingest.sentry.io/456"
     expect(dsnToIngestUrl(dsn)).toBe("https://o123.ingest.sentry.io/api/456/envelope/")
@@ -516,6 +566,14 @@ describe("ResendAdapter", () => {
 })
 
 describe("BetterStackAdapter", () => {
+  it("ignores placeholder team names and defaults to Your team", () => {
+    expect(normalizeOptionalTeamName("optional")).toBeUndefined()
+    expect(normalizeOptionalTeamName("Your team")).toBe("Your team")
+    expect(parseAvailableBetterStackTeams(
+      'Team "optional" not found. Available teams: "Your team"',
+    )).toEqual(["Your team"])
+  })
+
   it("creates a monitor, telemetry source, and errors application", async () => {
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
@@ -524,13 +582,15 @@ describe("BetterStackAdapter", () => {
         return jsonOk({ data: [] })
       }
       if (url === "https://uptime.betterstack.com/api/v2/monitors" && method === "POST") {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { team_name?: string }
+        expect(body.team_name).toBe("Your team")
         return jsonOk({
           data: {
             id: "mon_1",
             attributes: {
               status: "pending",
               url: "https://example.com/health",
-              team_name: "Acme",
+              team_name: "Your team",
             },
           },
         }, 201)
@@ -577,6 +637,7 @@ describe("BetterStackAdapter", () => {
         monitorName: "Health",
         checkFrequency: 180,
         dataRegion: "us_west",
+        teamName: "optional",
       },
       "bs_token",
     )
