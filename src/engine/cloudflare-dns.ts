@@ -290,6 +290,22 @@ export async function upsertCloudflareDnsRecords(
 }
 
 /**
+ * Returns a configured or environment Cloudflare token without prompting.
+ */
+export function existingCloudflareApiToken(configured?: string): string | undefined {
+  const fromConfig = configured?.trim()
+  if (fromConfig) {
+    return fromConfig
+  }
+  const fromEnv = process.env.CLOUDFLARE_API_TOKEN?.trim()
+  if (fromEnv) {
+    logger.info("Using CLOUDFLARE_API_TOKEN from the environment")
+    return fromEnv
+  }
+  return undefined
+}
+
+/**
  * Opens Cloudflare's API-token create page, then prompts for the token.
  * Does not scrape dashboard cookies or passwords.
  */
