@@ -24,7 +24,8 @@
       "fromEmail": "hello@example.com",
       "fromName": "Bootstrap",
       "testEmail": "you@example.com",
-      "attemptAuthenticate": false
+      "attemptAuthenticate": false,
+      "applyDnsViaCloudflare": true
     },
     "betterstack": {
       "enabled": true,

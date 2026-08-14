@@ -5,6 +5,10 @@ import type {
   WalkthroughData,
 } from "../config/schema.js"
 import { writeBoilerplate } from "../engine/ast.js"
+import {
+  promptCloudflareApiToken,
+  upsertCloudflareDnsRecords,
+} from "../engine/cloudflare-dns.js"
 import { upsertEnvVars } from "../engine/env.js"
 import { fetchJson, HttpError } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
@@ -21,6 +25,8 @@ export const BrevoAdapterConfigSchema = z.object({
    * The CLI always tries authenticate once to detect existing DNS and will not prompt again.
    */
   attemptAuthenticate: z.boolean().optional(),
+  applyDnsViaCloudflare: z.boolean().default(true),
+  cloudflareApiToken: z.string().min(1).optional(),
 })
 
 export type BrevoAdapterConfig = z.infer<typeof BrevoAdapterConfigSchema>
@@ -92,6 +98,8 @@ export interface BrevoSecrets {
   dnsRecords: BrevoDnsRecord[]
   senderId?: string
   fromEmail?: string
+  cloudflareApiToken?: string
+  dnsAppliedViaCloudflare?: boolean
 }
 
 const BrevoDnsRecordSchema = z.object({
@@ -214,7 +222,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
   readonly packages = ["@getbrevo/brevo"]
 
   async promptOptions(): Promise<BrevoAdapterConfig> {
-    const { text } = await import("@clack/prompts")
+    const { confirm, isCancel, text } = await import("@clack/prompts")
     const domain = await text({
       message: "Domain to onboard in Brevo (unlimited domains per account)",
       placeholder: "example.com",
@@ -235,6 +243,13 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
       message: "Test email recipient (optional)",
       placeholder: "you@example.com",
     })
+    const applyDnsViaCloudflare = await confirm({
+      message: "Apply Brevo DNS via Cloudflare (opens browser to create/paste an API token)?",
+      initialValue: true,
+    })
+    if (isCancel(applyDnsViaCloudflare)) {
+      throw new Error("Cancelled")
+    }
 
     return {
       enabled: true,
@@ -248,6 +263,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
       testEmail: typeof testEmail === "string" && testEmail.includes("@")
         ? testEmail
         : undefined,
+      applyDnsViaCloudflare: Boolean(applyDnsViaCloudflare),
     }
   }
 
@@ -304,9 +320,48 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
       logger.success(`Brevo domain ${config.domain} is already authenticated`)
     }
 
+    let cloudflareApiToken: string | undefined
+    let dnsAppliedViaCloudflare = false
+
+    if (!authenticated && dnsRecords.length > 0 && config.applyDnsViaCloudflare !== false) {
+      try {
+        cloudflareApiToken = await promptCloudflareApiToken(config.cloudflareApiToken)
+        if (cloudflareApiToken) {
+          const cfResult = await upsertCloudflareDnsRecords(
+            cloudflareApiToken,
+            created.domain_name,
+            dnsRecords,
+          )
+          if (cfResult.applied) {
+            dnsAppliedViaCloudflare = true
+            logger.success(cfResult.details)
+            authenticated = await this.authenticateIfDnsPresent(config.domain, apiKey)
+            if (authenticated) {
+              const detail = await this.getDomainConfig(config.domain, apiKey)
+              if (detail) {
+                verified = Boolean(detail.verified) || verified
+                const refreshed = toDnsRecords(detail.dns_records)
+                if (refreshed.length > 0) {
+                  dnsRecords = refreshed
+                }
+              }
+            } else {
+              logger.info("Cloudflare DNS written; Brevo authentication may need a minute to propagate")
+            }
+          } else {
+            logger.warn(cfResult.details)
+          }
+        }
+      } catch (error) {
+        logger.warn(
+          `Cloudflare DNS apply failed: ${error instanceof Error ? error.message : String(error)}`,
+        )
+      }
+    }
+
     if (authenticated) {
       logger.info(`Brevo DNS for ${created.domain_name} is already in place; skipping copy/paste output`)
-    } else {
+    } else if (!dnsAppliedViaCloudflare) {
       if (dnsRecords.length === 0) {
         logger.warn(
           "Brevo returned no parseable DNS records from the domain config API; check the dashboard if records are missing below",
@@ -334,6 +389,8 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
       dnsRecords,
       senderId,
       fromEmail: fromEmail ?? `hello@${config.domain}`,
+      cloudflareApiToken,
+      dnsAppliedViaCloudflare,
     }
   }
 
@@ -567,11 +624,13 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
         dashboardUrl: "https://app.brevo.com/senders/domains",
         nextSteps: secrets.authenticated
           ? ["Send a test email"]
-          : [
-            "Add the DNS records below at your DNS provider",
-            "Re-run bootstrap-cli after DNS propagates to authenticate",
-            "Send a test email once authenticated",
-          ],
+          : secrets.dnsAppliedViaCloudflare
+            ? ["Wait for DNS to propagate, then re-run to authenticate"]
+            : [
+              "Add the DNS records below at your DNS provider",
+              "Re-run bootstrap-cli after DNS propagates to authenticate",
+              "Send a test email once authenticated",
+            ],
       }, null, 2)}\n`,
       true,
     )
@@ -609,7 +668,16 @@ export async function sendBootstrapEmail(to: string): Promise<string | undefined
     writeBoilerplate(
       targetDir,
       "lib/brevo-dns.md",
-      `# Brevo domain DNS setup
+      secrets.dnsAppliedViaCloudflare
+        ? `# Brevo domain DNS setup
+
+Records were applied via the Cloudflare API for \`${secrets.domainName}\`.
+
+If Brevo authentication is still pending, wait a minute for DNS to propagate and re-run bootstrap-cli.
+
+Config snapshot: \`config/brevo-domain.json\`
+`
+        : `# Brevo domain DNS setup
 
 \`\`\`text
 ${formatBrevoDnsInstructions(secrets.domainName, secrets.dnsRecords)}

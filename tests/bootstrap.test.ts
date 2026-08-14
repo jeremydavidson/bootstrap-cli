@@ -40,6 +40,7 @@ const originalFetch = globalThis.fetch
 afterEach(() => {
   globalThis.fetch = originalFetch
   vi.restoreAllMocks()
+  delete process.env.CLOUDFLARE_API_TOKEN
 })
 
 describe("BootstrapConfigSchema", () => {
@@ -73,6 +74,19 @@ describe("BootstrapConfigSchema", () => {
     expect(config.targetDir).toBe("/tmp/app")
     expect(config.services.sentry?.orgSlug).toBe("acme")
     expect(config.options.skipValidation).toBe(true)
+  })
+
+  it("defaults Brevo DNS apply via Cloudflare to true", () => {
+    const config = parseBootstrapConfig({
+      targetDir: "/tmp/app",
+      services: {
+        brevo: {
+          enabled: true,
+          domain: "example.com",
+        },
+      },
+    })
+    expect(config.services.brevo?.applyDnsViaCloudflare).toBe(true)
   })
 
   it("rejects invalid service ids and malformed URLs", () => {
@@ -837,5 +851,177 @@ describe("runBootstrap dry-run pipeline", () => {
       && !o.success
       && /Missing master token/.test(o.details),
     )).toBe(true)
+  })
+})
+
+describe("Cloudflare DNS", () => {
+  it("normalizes record names and TXT content", async () => {
+    const {
+      cloudflareRecordName,
+      normalizeTxtContent,
+    } = await import("../src/engine/cloudflare-dns.js")
+
+    expect(cloudflareRecordName("@", "example.com")).toBe("example.com")
+    expect(cloudflareRecordName("", "example.com")).toBe("example.com")
+    expect(cloudflareRecordName("example.com", "example.com")).toBe("example.com")
+    expect(cloudflareRecordName("_dmarc", "example.com")).toBe("_dmarc.example.com")
+    expect(cloudflareRecordName("_dmarc.example.com", "example.com")).toBe("_dmarc.example.com")
+    expect(normalizeTxtContent("\"brevo-code:abc\"")).toBe("brevo-code:abc")
+  })
+
+  it("returns a configured or env Cloudflare token without prompting", async () => {
+    const { promptCloudflareApiToken } = await import("../src/engine/cloudflare-dns.js")
+    expect(await promptCloudflareApiToken("  pasted-token  ")).toBe("pasted-token")
+
+    process.env.CLOUDFLARE_API_TOKEN = "env-token"
+    expect(await promptCloudflareApiToken()).toBe("env-token")
+    delete process.env.CLOUDFLARE_API_TOKEN
+    expect(await promptCloudflareApiToken()).toBeUndefined()
+  })
+
+  it("creates, updates, and skips unchanged Cloudflare TXT records", async () => {
+    const created: Array<Record<string, unknown>> = []
+    const patched: Array<Record<string, unknown>> = []
+    const {
+      upsertCloudflareDnsRecords,
+    } = await import("../src/engine/cloudflare-dns.js")
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = (init?.method ?? "GET").toUpperCase()
+      const jsonOk = (result: unknown) => ({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ success: true, result }),
+      })
+
+      if (url.includes("/user/tokens/verify")) {
+        return jsonOk({ id: "tok", status: "active" })
+      }
+      if (url.includes("/zones?") && method === "GET") {
+        return jsonOk([{ id: "zone1", name: "example.com" }])
+      }
+      if (url.includes("/dns_records") && method === "GET") {
+        if (url.includes("name=example.com")) {
+          return jsonOk([
+            {
+              id: "r1",
+              type: "TXT",
+              name: "example.com",
+              content: "brevo-code:old",
+            },
+          ])
+        }
+        if (url.includes("name=_dmarc.example.com")) {
+          return jsonOk([
+            {
+              id: "r2",
+              type: "TXT",
+              name: "_dmarc.example.com",
+              content: "v=DMARC1; p=none",
+            },
+          ])
+        }
+        return jsonOk([])
+      }
+      if (url.includes("/dns_records") && method === "PATCH") {
+        patched.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>)
+        return jsonOk({
+          id: "r1",
+          type: "TXT",
+          name: "example.com",
+          content: "brevo-code:new",
+        })
+      }
+      if (url.includes("/dns_records") && method === "POST") {
+        created.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>)
+        return jsonOk({
+          id: "r3",
+          type: "TXT",
+          name: "mail._domainkey.example.com",
+          content: "k=rsa;p=TEST",
+        })
+      }
+      throw new Error(`Unexpected ${method} ${url}`)
+    }) as unknown as typeof fetch
+
+    const result = await upsertCloudflareDnsRecords("cf-token", "example.com", [
+      { type: "TXT", hostName: "@", value: "brevo-code:new" },
+      { type: "TXT", hostName: "_dmarc", value: "v=DMARC1; p=none" },
+      { type: "TXT", hostName: "mail._domainkey", value: "k=rsa;p=TEST" },
+    ])
+
+    expect(result.applied).toBe(true)
+    expect(result.updated).toBe(1)
+    expect(result.unchanged).toBe(1)
+    expect(result.created).toBe(1)
+    expect(patched[0]?.content).toBe("brevo-code:new")
+    expect(created[0]?.name).toBe("mail._domainkey.example.com")
+  })
+
+  it("creates unrelated TXT records when no matching purpose exists", async () => {
+    const { upsertCloudflareDnsRecords } = await import("../src/engine/cloudflare-dns.js")
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = (init?.method ?? "GET").toUpperCase()
+      const jsonOk = (result: unknown) => ({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ success: true, result }),
+      })
+      if (url.includes("/user/tokens/verify")) {
+        return jsonOk({ status: "active" })
+      }
+      if (url.includes("/zones?")) {
+        return jsonOk([{ id: "zone1", name: "example.com" }])
+      }
+      if (method === "GET") {
+        return jsonOk([
+          {
+            id: "r-other",
+            type: "TXT",
+            name: "example.com",
+            content: "unrelated",
+          },
+        ])
+      }
+      return jsonOk({
+        id: "r-new",
+        type: "TXT",
+        name: "example.com",
+        content: "hello-world",
+      })
+    }) as unknown as typeof fetch
+
+    const result = await upsertCloudflareDnsRecords("cf-token", "example.com", [
+      { type: "TXT", hostName: "@", value: "hello-world" },
+    ])
+    expect(result.created).toBe(1)
+    expect(result.updated).toBe(0)
+  })
+
+  it("reports a missing Cloudflare zone without mutating records", async () => {
+    const { upsertCloudflareDnsRecords } = await import("../src/engine/cloudflare-dns.js")
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      if (url.includes("/user/tokens/verify")) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ success: true, result: { status: "active" } }),
+        }
+      }
+      return {
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ success: true, result: [] }),
+      }
+    }) as unknown as typeof fetch
+
+    const result = await upsertCloudflareDnsRecords("cf-token", "missing.example", [
+      { type: "TXT", hostName: "@", value: "brevo-code:abc" },
+    ])
+    expect(result.applied).toBe(false)
+    expect(result.details).toMatch(/No Cloudflare zone/)
   })
 })

@@ -61,6 +61,7 @@ const originalFetch = globalThis.fetch
 afterEach(() => {
   globalThis.fetch = originalFetch
   vi.restoreAllMocks()
+  delete process.env.CLOUDFLARE_API_TOKEN
 })
 
 describe("adapter registry", () => {
@@ -437,6 +438,7 @@ describe("Brevo domain onboarding", () => {
       fromName: "Bootstrap",
       testEmail: "you@example.com",
       attemptAuthenticate: false,
+      applyDnsViaCloudflare: false,
     }
 
     const secrets = await adapter.provision(config, "xkeysib-test")
@@ -462,6 +464,182 @@ describe("Brevo domain onboarding", () => {
     const walkthrough = await adapter.getWalkthroughData(secrets, config)
     expect(walkthrough.resourceName).toBe("example.com")
     expect(walkthrough.liveStatus.authenticated).toBe(true)
+  })
+
+  it("applies pending Brevo DNS through Cloudflare instead of printing records", async () => {
+    const dnsRecords = {
+      brevo_code: {
+        type: "TXT",
+        host_name: "",
+        value: "brevo-code:abc",
+        status: false,
+      },
+      dkim_record: {
+        type: "TXT",
+        host_name: "mail._domainkey.",
+        value: "k=rsa;p=TEST",
+        status: false,
+      },
+      dmarc_record: {
+        type: "TXT",
+        host_name: "_dmarc.",
+        value: "v=DMARC1; p=none",
+        status: false,
+      },
+    }
+    const createdNames: string[] = []
+    let authenticateCalls = 0
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = (init?.method ?? "GET").toUpperCase()
+
+      if (url.startsWith("https://api.brevo.com/v3/senders/domains") && method === "GET") {
+        if (url.endsWith("/senders/domains")) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({ domains: [] }),
+          }
+        }
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            domain: "example.com",
+            verified: authenticateCalls > 1,
+            authenticated: authenticateCalls > 1,
+            dns_records: dnsRecords,
+          }),
+        }
+      }
+
+      if (url.endsWith("/senders/domains") && method === "POST") {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            id: 99,
+            domain_name: "example.com",
+            dns_records: dnsRecords,
+          }),
+        }
+      }
+
+      if (url.endsWith("/authenticate") && method === "PUT") {
+        authenticateCalls += 1
+        if (authenticateCalls === 1) {
+          return {
+            ok: false,
+            status: 400,
+            text: async () => JSON.stringify({ message: "Domain is not valid" }),
+          }
+        }
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ message: "Domain authenticated" }),
+        }
+      }
+
+      if (url.includes("api.cloudflare.com") && url.includes("/user/tokens/verify")) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            success: true,
+            result: { id: "tok", status: "active" },
+          }),
+        }
+      }
+
+      if (url.includes("api.cloudflare.com/client/v4/zones?") && method === "GET") {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            success: true,
+            result: [{ id: "zone1", name: "example.com" }],
+          }),
+        }
+      }
+
+      if (url.includes("/dns_records") && method === "GET") {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ success: true, result: [] }),
+        }
+      }
+
+      if (url.includes("/dns_records") && method === "POST") {
+        const body = JSON.parse(String(init?.body ?? "{}")) as { name?: string }
+        createdNames.push(body.name ?? "")
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            success: true,
+            result: {
+              id: `rec-${createdNames.length}`,
+              type: "TXT",
+              name: body.name ?? "example.com",
+              content: "ok",
+            },
+          }),
+        }
+      }
+
+      if (url.includes("/senders") && method === "GET") {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ senders: [] }),
+        }
+      }
+
+      if (url.endsWith("/senders") && method === "POST") {
+        return {
+          ok: true,
+          status: 201,
+          text: async () => JSON.stringify({ id: 7, email: "hello@example.com" }),
+        }
+      }
+
+      throw new Error(`Unexpected ${method} ${url}`)
+    }) as unknown as typeof fetch
+
+    const { BrevoAdapter } = await import("../src/adapters/brevo.adapter.js")
+    const adapter = new BrevoAdapter()
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined)
+    const secrets = await adapter.provision(
+      {
+        enabled: true,
+        domain: "example.com",
+        fromEmail: "hello@example.com",
+        fromName: "Bootstrap",
+        cloudflareApiToken: "cf-test-token",
+        applyDnsViaCloudflare: true,
+      },
+      "xkeysib-test",
+    )
+
+    expect(secrets.dnsAppliedViaCloudflare).toBe(true)
+    expect(secrets.authenticated).toBe(true)
+    expect(createdNames.sort()).toEqual([
+      "example.com",
+      "mail._domainkey.example.com",
+      "_dmarc.example.com",
+    ].sort())
+    expect(logSpy.mock.calls.some((call) => String(call[0]).includes("Brevo DNS records"))).toBe(false)
+
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-brevo-cf-"))
+    await adapter.injectCode(dir, secrets, {
+      enabled: true,
+      domain: "example.com",
+      fromName: "Bootstrap",
+    })
+    expect(readFileSync(join(dir, "lib/brevo-dns.md"), "utf8")).toContain("Cloudflare API")
   })
 
   it("reuses an existing Brevo domain and sender instead of failing on duplicates", async () => {
@@ -559,6 +737,95 @@ describe("Brevo domain onboarding", () => {
     expect(secrets.dnsRecords.length).toBeGreaterThan(0)
     expect(secrets.dnsRecords[0]?.value).toContain("brevo-code")
     expect(logSpy.mock.calls.some((call) => String(call[0]).includes("Brevo DNS records"))).toBe(false)
+  })
+
+  it("prints DNS instructions when Cloudflare has no matching zone", async () => {
+    const dnsRecords = {
+      brevo_code: {
+        type: "TXT",
+        host_name: "",
+        value: "brevo-code:abc",
+        status: false,
+      },
+    }
+
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = (init?.method ?? "GET").toUpperCase()
+      if (url.includes("api.cloudflare.com")) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            success: true,
+            result: url.includes("/user/tokens/verify") ? { status: "active" } : [],
+          }),
+        }
+      }
+      if (url.endsWith("/authenticate") && method === "PUT") {
+        return {
+          ok: false,
+          status: 400,
+          text: async () => JSON.stringify({ message: "Domain is not valid" }),
+        }
+      }
+      if (url.includes("/senders/domains") && method === "GET") {
+        if (url.endsWith("/senders/domains")) {
+          return {
+            ok: true,
+            status: 200,
+            text: async () => JSON.stringify({ domains: [] }),
+          }
+        }
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            domain: "example.com",
+            verified: false,
+            authenticated: false,
+            dns_records: dnsRecords,
+          }),
+        }
+      }
+      if (url.endsWith("/senders/domains") && method === "POST") {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            id: 1,
+            domain_name: "example.com",
+            dns_records: dnsRecords,
+          }),
+        }
+      }
+      if (url.includes("/senders")) {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({ senders: [] }),
+        }
+      }
+      throw new Error(`Unexpected ${method} ${url}`)
+    }) as unknown as typeof fetch
+
+    const { BrevoAdapter } = await import("../src/adapters/brevo.adapter.js")
+    const adapter = new BrevoAdapter()
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined)
+    const secrets = await adapter.provision(
+      {
+        enabled: true,
+        domain: "example.com",
+        fromName: "Bootstrap",
+        cloudflareApiToken: "cf-test-token",
+        applyDnsViaCloudflare: true,
+      },
+      "xkeysib-test",
+    )
+
+    expect(secrets.dnsAppliedViaCloudflare).toBeFalsy()
+    expect(secrets.authenticated).toBe(false)
+    expect(logSpy.mock.calls.some((call) => String(call[0]).includes("Brevo DNS records"))).toBe(true)
   })
 })
 

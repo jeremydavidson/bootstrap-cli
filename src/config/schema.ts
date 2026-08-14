@@ -54,6 +54,8 @@ export const BrevoServiceConfigSchema = z.object({
   fromName: z.string().min(1).default("Bootstrap"),
   testEmail: z.string().email().optional(),
   attemptAuthenticate: z.boolean().optional(),
+  applyDnsViaCloudflare: z.boolean().default(true),
+  cloudflareApiToken: z.string().min(1).optional(),
 })
 
 export const BetterStackServiceConfigSchema = z.object({
