@@ -859,6 +859,7 @@ describe("Cloudflare DNS", () => {
     const {
       cloudflareRecordName,
       normalizeTxtContent,
+      quoteTxtContent,
     } = await import("../src/engine/cloudflare-dns.js")
 
     expect(cloudflareRecordName("@", "example.com")).toBe("example.com")
@@ -867,6 +868,8 @@ describe("Cloudflare DNS", () => {
     expect(cloudflareRecordName("_dmarc", "example.com")).toBe("_dmarc.example.com")
     expect(cloudflareRecordName("_dmarc.example.com", "example.com")).toBe("_dmarc.example.com")
     expect(normalizeTxtContent("\"brevo-code:abc\"")).toBe("brevo-code:abc")
+    expect(quoteTxtContent("brevo-code:abc")).toBe("\"brevo-code:abc\"")
+    expect(quoteTxtContent("\"brevo-code:abc\"")).toBe("\"brevo-code:abc\"")
   })
 
   it("returns a configured or env Cloudflare token without prompting", async () => {
@@ -918,7 +921,7 @@ describe("Cloudflare DNS", () => {
               id: "r2",
               type: "TXT",
               name: "_dmarc.example.com",
-              content: "v=DMARC1; p=none",
+              content: "\"v=DMARC1; p=none\"",
             },
           ])
         }
@@ -955,8 +958,89 @@ describe("Cloudflare DNS", () => {
     expect(result.updated).toBe(1)
     expect(result.unchanged).toBe(1)
     expect(result.created).toBe(1)
-    expect(patched[0]?.content).toBe("brevo-code:new")
+    expect(patched[0]?.content).toBe("\"brevo-code:new\"")
     expect(created[0]?.name).toBe("mail._domainkey.example.com")
+  })
+
+  it("quotes existing unquoted TXT records so Cloudflare dashboard warnings clear", async () => {
+    const patched: Array<Record<string, unknown>> = []
+    const { upsertCloudflareDnsRecords } = await import("../src/engine/cloudflare-dns.js")
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = (init?.method ?? "GET").toUpperCase()
+      const jsonOk = (result: unknown) => ({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ success: true, result }),
+      })
+      if (url.includes("/user/tokens/verify")) {
+        return jsonOk({ status: "active" })
+      }
+      if (url.includes("/zones?")) {
+        return jsonOk([{ id: "zone1", name: "example.com" }])
+      }
+      if (method === "GET") {
+        return jsonOk([
+          {
+            id: "r1",
+            type: "TXT",
+            name: "example.com",
+            content: "brevo-code:abc",
+          },
+        ])
+      }
+      patched.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>)
+      return jsonOk({
+        id: "r1",
+        type: "TXT",
+        name: "example.com",
+        content: "\"brevo-code:abc\"",
+      })
+    }) as unknown as typeof fetch
+
+    const result = await upsertCloudflareDnsRecords("cf-token", "example.com", [
+      { type: "TXT", hostName: "@", value: "brevo-code:abc" },
+    ])
+    expect(result.updated).toBe(1)
+    expect(result.unchanged).toBe(0)
+    expect(patched[0]?.content).toBe("\"brevo-code:abc\"")
+  })
+
+  it("creates CNAME records as DNS-only without quoting the target", async () => {
+    const created: Array<Record<string, unknown>> = []
+    const { upsertCloudflareDnsRecords } = await import("../src/engine/cloudflare-dns.js")
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = (init?.method ?? "GET").toUpperCase()
+      const jsonOk = (result: unknown) => ({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ success: true, result }),
+      })
+      if (url.includes("/user/tokens/verify")) {
+        return jsonOk({ status: "active" })
+      }
+      if (url.includes("/zones?")) {
+        return jsonOk([{ id: "zone1", name: "example.com" }])
+      }
+      if (method === "GET") {
+        return jsonOk([])
+      }
+      created.push(JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>)
+      return jsonOk({
+        id: "c1",
+        type: "CNAME",
+        name: "brevo1._domainkey.example.com",
+        content: "b1.example-com.dkim.brevo.com",
+      })
+    }) as unknown as typeof fetch
+
+    const result = await upsertCloudflareDnsRecords("cf-token", "example.com", [
+      { type: "CNAME", hostName: "brevo1._domainkey", value: "b1.example-com.dkim.brevo.com" },
+    ])
+    expect(result.created).toBe(1)
+    expect(created[0]?.content).toBe("b1.example-com.dkim.brevo.com")
+    expect(created[0]?.proxied).toBe(false)
   })
 
   it("creates unrelated TXT records when no matching purpose exists", async () => {

@@ -94,6 +94,40 @@ export function normalizeTxtContent(value: string): string {
   return value.trim().replace(/^"+|"+$/g, "")
 }
 
+/**
+ * Cloudflare dashboard requires TXT content to be RFC 1035-quoted.
+ */
+export function quoteTxtContent(value: string): string {
+  const inner = normalizeTxtContent(value).replace(/\\/g, "\\\\").replace(/"/g, '\\"')
+  return `"${inner}"`
+}
+
+export function normalizeCnameTarget(value: string): string {
+  return value.trim().replace(/\.$/, "")
+}
+
+function txtIsQuoted(value: string): boolean {
+  const trimmed = value.trim()
+  return trimmed.startsWith("\"") && trimmed.endsWith("\"") && trimmed.length >= 2
+}
+
+function dnsRecordBody(
+  type: string,
+  name: string,
+  content: string,
+): Record<string, unknown> {
+  const body: Record<string, unknown> = {
+    type,
+    name,
+    ttl: 3600,
+    content: type === "TXT" ? quoteTxtContent(content) : normalizeCnameTarget(content),
+  }
+  if (type === "CNAME" || type === "A" || type === "AAAA") {
+    body.proxied = false
+  }
+  return body
+}
+
 function recordPurpose(content: string): "brevo" | "dmarc" | "dkim" | "other" {
   const value = normalizeTxtContent(content).toLowerCase()
   if (value.startsWith("brevo-code")) {
@@ -188,20 +222,31 @@ export async function upsertCloudflareDnsRecords(
   for (const record of records) {
     const type = record.type.toUpperCase()
     const name = cloudflareRecordName(record.hostName, domain)
-    const content = normalizeTxtContent(record.value)
+    const content = type === "TXT"
+      ? normalizeTxtContent(record.value)
+      : normalizeCnameTarget(record.value)
     const existing = await cfRequest(
       `${CLOUDFLARE_API}/zones/${zoneId}/dns_records?type=${encodeURIComponent(type)}&name=${encodeURIComponent(name)}`,
       token,
       { schema: CloudflareDnsListSchema },
     )
     const purpose = recordPurpose(content)
-    const match = existing.find((item) => {
-      const sameContent = normalizeTxtContent(item.content) === content
-      const samePurpose = recordPurpose(item.content) === purpose
-      return sameContent || (purpose !== "other" && samePurpose)
-    })
+    const match = type === "TXT"
+      ? existing.find((item) => {
+        const sameContent = normalizeTxtContent(item.content) === content
+        const samePurpose = recordPurpose(item.content) === purpose
+        return sameContent || (purpose !== "other" && samePurpose)
+      })
+      : existing[0]
 
-    if (match && normalizeTxtContent(match.content) === content) {
+    const sameValue = match
+      ? type === "TXT"
+        ? normalizeTxtContent(match.content) === content
+        : normalizeCnameTarget(match.content) === content
+      : false
+    const quoteFix = type === "TXT" && match && sameValue && !txtIsQuoted(match.content)
+
+    if (match && sameValue && !quoteFix) {
       unchanged += 1
       continue
     }
@@ -212,12 +257,7 @@ export async function upsertCloudflareDnsRecords(
         token,
         {
           method: "PATCH",
-          body: {
-            type,
-            name,
-            content,
-            ttl: 3600,
-          },
+          body: dnsRecordBody(type, name, content),
           schema: CloudflareDnsRecordSchema,
         },
       )
@@ -231,12 +271,7 @@ export async function upsertCloudflareDnsRecords(
       token,
       {
         method: "POST",
-        body: {
-          type,
-          name,
-          content,
-          ttl: 3600,
-        },
+        body: dnsRecordBody(type, name, content),
         schema: CloudflareDnsRecordSchema,
       },
     )

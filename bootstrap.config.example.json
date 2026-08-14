@@ -25,7 +25,8 @@
       "fromName": "Bootstrap",
       "testEmail": "you@example.com",
       "attemptAuthenticate": false,
-      "applyDnsViaCloudflare": true
+      "applyDnsViaCloudflare": true,
+      "brandedSubdomain": "mail"
     },
     "betterstack": {
       "enabled": true,

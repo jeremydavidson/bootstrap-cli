@@ -78,7 +78,8 @@ npx @org/bootstrap-cli --config ./bootstrap.config.json --non-interactive
 
 - **Sentry** US organizations must call project APIs on `https://us.sentry.io` (the CLI reads `region_url` from org tokens and org `links.regionUrl`). A 403 from `https://sentry.io/api/0/projects/...` usually means the wrong API host, not missing PAT scopes.
 - **Better Stack** needs a **Global API token** (Uptime + Telemetry + Errors). Telemetry defaults to the **Germany (EU)** region because free-tier orgs cannot create `us_west` sources. The CLI retries with the API's valid options if a region is rejected.
-- **Brevo DNS** is applied through the **Cloudflare API** when needed: the CLI opens the official token-create page, you paste a Zone DNS Edit token, and records are created or updated. It does not scrape Cloudflare login cookies. If Cloudflare is skipped or the zone is missing, copy/paste DNS instructions are still printed.
+- **Brevo DNS** is applied through the **Cloudflare API** when needed: the CLI opens the official token-create page, you paste a Zone DNS Edit token, and records are created or updated. TXT values are written in quotation marks so Cloudflare's dashboard warning does not appear. CNAME records (DKIM and branding) are DNS-only (not proxied).
+- **Brevo records** come from `GET /v3/senders/domains/{domain}`: `brevo_code`, `dmarc_record`, and either a legacy TXT `dkim_record` or CNAME `dkim1Record` / `dkim2Record`. The public API does not return branded-subdomain CNAMEs; those are generated from Brevo's documented pattern (`{prefix}-{domain}.brand.brevosend.com`, plus `r.` and `img.`). Set `brandedSubdomain` (for example `mail` or `hello`) or leave it unset to use the from-email local part.
 - Better Stack's JS tag and `@sentry/nextjs` both instrument the browser. If session replay or error capture collides, keep one frontend SDK.
 
 ## Development

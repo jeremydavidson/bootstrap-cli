@@ -321,6 +321,74 @@ describe("Brevo domain onboarding", () => {
     ])
   })
 
+  it("extracts CNAME DKIM records from dkim1Record and dkim2Record", () => {
+    const records = extractBrevoDnsRecords({
+      domain: "gatebooker.com",
+      dns_records: {
+        dkim_record: null,
+        dkim1Record: {
+          type: "CNAME",
+          host_name: "brevo1._domainkey",
+          value: "b1.gatebooker-com.dkim.brevo.com",
+          status: false,
+        },
+        dkim2Record: {
+          type: "CNAME",
+          host_name: "brevo2._domainkey",
+          value: "b2.gatebooker-com.dkim.brevo.com",
+          status: false,
+        },
+        brevo_code: {
+          type: "TXT",
+          host_name: "@",
+          value: "brevo-code:abc",
+          status: true,
+        },
+        dmarc_record: {
+          type: "TXT",
+          host_name: "_dmarc",
+          value: "v=DMARC1; p=none; rua=mailto:rua@dmarc.brevo.com",
+          status: true,
+        },
+      },
+    })
+    expect(records.map((record) => `${record.type} ${record.hostName}`).sort()).toEqual([
+      "CNAME brevo1._domainkey",
+      "CNAME brevo2._domainkey",
+      "TXT @",
+      "TXT _dmarc",
+    ].sort())
+  })
+
+  it("builds branded subdomain CNAMEs from the documented Brevo pattern", async () => {
+    const { buildBrevoBrandingRecords, resolveBrandedSubdomain } = await import(
+      "../src/adapters/brevo.adapter.js"
+    )
+    expect(resolveBrandedSubdomain({ fromEmail: "hello@gatebooker.com" })).toBe("hello")
+    expect(resolveBrandedSubdomain({ brandedSubdomain: "" })).toBeUndefined()
+    expect(resolveBrandedSubdomain({ brandedSubdomain: "mail" })).toBe("mail")
+    expect(buildBrevoBrandingRecords("gatebooker.com", "hello")).toEqual([
+      {
+        type: "CNAME",
+        hostName: "hello",
+        value: "hello-gatebooker-com.brand.brevosend.com",
+        status: false,
+      },
+      {
+        type: "CNAME",
+        hostName: "r.hello",
+        value: "hello-gatebooker-com.r.brand.brevosend.com",
+        status: false,
+      },
+      {
+        type: "CNAME",
+        hostName: "img.hello",
+        value: "hello-gatebooker-com.img.brand.brevosend.com",
+        status: false,
+      },
+    ])
+  })
+
   it("provisions a domain, writes DNS config, and validates pending auth", async () => {
     globalThis.fetch = vi.fn()
       .mockResolvedValueOnce({
@@ -439,6 +507,7 @@ describe("Brevo domain onboarding", () => {
       testEmail: "you@example.com",
       attemptAuthenticate: false,
       applyDnsViaCloudflare: false,
+      brandedSubdomain: "",
     }
 
     const secrets = await adapter.provision(config, "xkeysib-test")
@@ -620,6 +689,7 @@ describe("Brevo domain onboarding", () => {
         fromName: "Bootstrap",
         cloudflareApiToken: "cf-test-token",
         applyDnsViaCloudflare: true,
+        brandedSubdomain: "",
       },
       "xkeysib-test",
     )
@@ -725,6 +795,7 @@ describe("Brevo domain onboarding", () => {
         fromEmail: "hello@hnvy.com",
         fromName: "HNVY Wind",
         attemptAuthenticate: false,
+        brandedSubdomain: "",
       },
       "xkeysib-test",
     )
@@ -819,6 +890,7 @@ describe("Brevo domain onboarding", () => {
         fromName: "Bootstrap",
         cloudflareApiToken: "cf-test-token",
         applyDnsViaCloudflare: true,
+        brandedSubdomain: "",
       },
       "xkeysib-test",
     )

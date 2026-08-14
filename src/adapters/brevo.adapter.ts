@@ -27,6 +27,7 @@ export const BrevoAdapterConfigSchema = z.object({
   attemptAuthenticate: z.boolean().optional(),
   applyDnsViaCloudflare: z.boolean().default(true),
   cloudflareApiToken: z.string().min(1).optional(),
+  brandedSubdomain: z.string().optional(),
 })
 
 export type BrevoAdapterConfig = z.infer<typeof BrevoAdapterConfigSchema>
@@ -113,6 +114,8 @@ const BrevoDnsRecordSchema = z.object({
 const BrevoDnsRecordsObjectSchema = z.object({
   brevo_code: z.union([BrevoDnsRecordSchema, z.null()]).optional(),
   dkim_record: z.union([BrevoDnsRecordSchema, z.null()]).optional(),
+  dkim1Record: z.union([BrevoDnsRecordSchema, z.null()]).optional(),
+  dkim2Record: z.union([BrevoDnsRecordSchema, z.null()]).optional(),
   dmarc_record: z.union([BrevoDnsRecordSchema, z.null()]).optional(),
 }).passthrough()
 
@@ -152,32 +155,125 @@ const BrevoDomainsListSchema = z.object({
   })).default([]),
 })
 
+function collectDnsRecord(value: unknown, records: BrevoDnsRecord[]): void {
+  if (value == null) {
+    return
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectDnsRecord(item, records)
+    }
+    return
+  }
+  if (typeof value !== "object") {
+    return
+  }
+  const record = value as Record<string, unknown>
+  const type = record.type == null ? "" : String(record.type)
+  const recordValue = record.value == null ? "" : String(record.value)
+  if (!type || !recordValue) {
+    return
+  }
+  const hostRaw = record.host_name
+  records.push({
+    type,
+    hostName: hostRaw == null || hostRaw === "" ? "@" : String(hostRaw),
+    value: recordValue,
+    status: Boolean(record.status),
+  })
+}
+
+function dnsRecordKey(record: BrevoDnsRecord): string {
+  const host = record.hostName.trim().replace(/\.$/, "").toLowerCase() || "@"
+  return `${record.type.toUpperCase()}:${host}`
+}
+
+function mergeDnsRecords(
+  base: BrevoDnsRecord[],
+  extra: BrevoDnsRecord[],
+): BrevoDnsRecord[] {
+  const merged = [...base]
+  const seen = new Set(merged.map(dnsRecordKey))
+  for (const record of extra) {
+    const key = dnsRecordKey(record)
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    merged.push(record)
+  }
+  return merged
+}
+
 function toDnsRecords(
-  dns?: z.infer<typeof BrevoDnsRecordsObjectSchema> | null,
+  dns?: z.infer<typeof BrevoDnsRecordsObjectSchema> | Record<string, unknown> | null,
 ): BrevoDnsRecord[] {
   if (!dns || typeof dns !== "object") {
     return []
   }
   const records: BrevoDnsRecord[] = []
-  for (const key of ["brevo_code", "dkim_record", "dmarc_record"] as const) {
-    const record = dns[key]
-    if (!record || typeof record !== "object") {
-      continue
-    }
-    const type = "type" in record ? String(record.type ?? "") : ""
-    const value = "value" in record ? String(record.value ?? "") : ""
-    if (!type || !value) {
-      continue
-    }
-    const hostRaw = "host_name" in record ? record.host_name : ""
-    records.push({
-      type,
-      hostName: hostRaw == null || hostRaw === "" ? "@" : String(hostRaw),
-      value,
-      status: Boolean("status" in record ? record.status : false),
-    })
+  for (const value of Object.values(dns)) {
+    collectDnsRecord(value, records)
   }
   return records
+}
+
+/**
+ * Brevo labels dotted domains with hyphens in CNAME targets
+ * (gatebooker.com → gatebooker-com).
+ */
+export function brevoDnsDomainLabel(domain: string): string {
+  return domain.trim().toLowerCase().replace(/\./g, "-")
+}
+
+/**
+ * Branding CNAMEs are not returned by GET /v3/senders/domains/{domain}.
+ * They follow Brevo's documented pattern for a branded prefix.
+ */
+export function buildBrevoBrandingRecords(
+  domain: string,
+  prefix: string,
+): BrevoDnsRecord[] {
+  const host = prefix.trim().replace(/\.$/, "").toLowerCase()
+  if (!host) {
+    return []
+  }
+  const slug = brevoDnsDomainLabel(domain)
+  return [
+    {
+      type: "CNAME",
+      hostName: host,
+      value: `${host}-${slug}.brand.brevosend.com`,
+      status: false,
+    },
+    {
+      type: "CNAME",
+      hostName: `r.${host}`,
+      value: `${host}-${slug}.r.brand.brevosend.com`,
+      status: false,
+    },
+    {
+      type: "CNAME",
+      hostName: `img.${host}`,
+      value: `${host}-${slug}.img.brand.brevosend.com`,
+      status: false,
+    },
+  ]
+}
+
+export function resolveBrandedSubdomain(config: {
+  brandedSubdomain?: string
+  fromEmail?: string
+}): string | undefined {
+  if (config.brandedSubdomain !== undefined) {
+    const explicit = config.brandedSubdomain.trim().replace(/\.$/, "")
+    return explicit.length > 0 ? explicit.toLowerCase() : undefined
+  }
+  const local = config.fromEmail?.split("@")[0]?.trim()
+  if (local && local.length > 0 && local !== "*") {
+    return local.toLowerCase()
+  }
+  return "mail"
 }
 
 /**
@@ -250,6 +346,17 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
     if (isCancel(applyDnsViaCloudflare)) {
       throw new Error("Cancelled")
     }
+    const defaultPrefix = typeof fromEmail === "string" && fromEmail.includes("@")
+      ? fromEmail.split("@")[0]
+      : "mail"
+    const brandedSubdomain = await text({
+      message: "Branded subdomain prefix (tracking/image CNAMEs; empty to skip)",
+      initialValue: defaultPrefix,
+      placeholder: "mail",
+    })
+    if (isCancel(brandedSubdomain)) {
+      throw new Error("Cancelled")
+    }
 
     return {
       enabled: true,
@@ -264,6 +371,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
         ? testEmail
         : undefined,
       applyDnsViaCloudflare: Boolean(applyDnsViaCloudflare),
+      brandedSubdomain: typeof brandedSubdomain === "string" ? brandedSubdomain : undefined,
     }
   }
 
@@ -320,10 +428,19 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
       logger.success(`Brevo domain ${config.domain} is already authenticated`)
     }
 
+    const brandingPrefix = resolveBrandedSubdomain(config)
+    if (brandingPrefix) {
+      logger.info(`Including Brevo branded subdomain records for ${brandingPrefix}.${config.domain}`)
+      dnsRecords = mergeDnsRecords(
+        dnsRecords,
+        buildBrevoBrandingRecords(created.domain_name, brandingPrefix),
+      )
+    }
+
     let cloudflareApiToken: string | undefined
     let dnsAppliedViaCloudflare = false
 
-    if (!authenticated && dnsRecords.length > 0 && config.applyDnsViaCloudflare !== false) {
+    if (dnsRecords.length > 0 && config.applyDnsViaCloudflare !== false) {
       try {
         cloudflareApiToken = await promptCloudflareApiToken(config.cloudflareApiToken)
         if (cloudflareApiToken) {
@@ -335,18 +452,26 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
           if (cfResult.applied) {
             dnsAppliedViaCloudflare = true
             logger.success(cfResult.details)
-            authenticated = await this.authenticateIfDnsPresent(config.domain, apiKey)
-            if (authenticated) {
-              const detail = await this.getDomainConfig(config.domain, apiKey)
-              if (detail) {
-                verified = Boolean(detail.verified) || verified
-                const refreshed = toDnsRecords(detail.dns_records)
-                if (refreshed.length > 0) {
-                  dnsRecords = refreshed
+            if (!authenticated) {
+              authenticated = await this.authenticateIfDnsPresent(config.domain, apiKey)
+              if (authenticated) {
+                const detail = await this.getDomainConfig(config.domain, apiKey)
+                if (detail) {
+                  verified = Boolean(detail.verified) || verified
+                  const refreshed = toDnsRecords(detail.dns_records)
+                  if (refreshed.length > 0) {
+                    dnsRecords = refreshed
+                  }
                 }
+              } else {
+                logger.info("Cloudflare DNS written; Brevo authentication may need a minute to propagate")
               }
-            } else {
-              logger.info("Cloudflare DNS written; Brevo authentication may need a minute to propagate")
+            }
+            if (brandingPrefix) {
+              dnsRecords = mergeDnsRecords(
+                dnsRecords,
+                buildBrevoBrandingRecords(created.domain_name, brandingPrefix),
+              )
             }
           } else {
             logger.warn(cfResult.details)
