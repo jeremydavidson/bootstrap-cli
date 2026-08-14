@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it, vi } from "vitest"
 import {
   BetterStackAdapter,
   normalizeOptionalTeamName,
+  parseAvailableBetterStackRegions,
   parseAvailableBetterStackTeams,
 } from "../src/adapters/betterstack.adapter.js"
 import { PostHogAdapter } from "../src/adapters/posthog.adapter.js"
@@ -572,6 +573,9 @@ describe("BetterStackAdapter", () => {
     expect(parseAvailableBetterStackTeams(
       'Team "optional" not found. Available teams: "Your team"',
     )).toEqual(["Your team"])
+    expect(parseAvailableBetterStackRegions(
+      "Data region 'us_west' is invalid. Valid options: 'germany'",
+    )).toEqual(["germany"])
   })
 
   it("creates a monitor, telemetry source, and errors application", async () => {
@@ -646,6 +650,91 @@ describe("BetterStackAdapter", () => {
     expect(secrets.sourceToken).toBe("source_token")
     expect(secrets.applicationId).toBe("app_1")
     expect(secrets.jsTagToken).toBe("js_tag_1")
+  })
+
+  it("retries telemetry source create with the org's valid data region", async () => {
+    let sourcePosts = 0
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = init?.method ?? "GET"
+      if (url.startsWith("https://uptime.betterstack.com/api/v2/monitors") && method === "GET") {
+        return jsonOk({ data: [] })
+      }
+      if (url === "https://uptime.betterstack.com/api/v2/monitors" && method === "POST") {
+        return jsonOk({
+          data: {
+            id: "mon_1",
+            attributes: {
+              status: "pending",
+              url: "https://example.com/health",
+              team_name: "Your team",
+            },
+          },
+        }, 201)
+      }
+      if (url.startsWith("https://telemetry.betterstack.com/api/v1/sources") && method === "GET") {
+        return jsonOk({ data: [] })
+      }
+      if (url === "https://telemetry.betterstack.com/api/v1/sources" && method === "POST") {
+        sourcePosts += 1
+        const body = JSON.parse(String(init?.body ?? "{}")) as { data_region?: string }
+        if (body.data_region === "us_west") {
+          return jsonErr(
+            422,
+            JSON.stringify({
+              errors: [
+                "Data region 'us_west' is invalid or not available for your organization. Valid options: 'germany'",
+              ],
+              invalid_attributes: ["data_region"],
+            }),
+          )
+        }
+        expect(body.data_region).toBe("germany")
+        return jsonOk({
+          data: {
+            id: "src_eu",
+            attributes: {
+              name: "Health",
+              token: "source_token",
+              ingesting_host: "s1.eu-nbg-2.betterstackdata.com",
+            },
+          },
+        }, 201)
+      }
+      if (url.startsWith("https://errors.betterstack.com/api/v1/applications") && method === "GET") {
+        return jsonOk({ data: [] })
+      }
+      if (url === "https://errors.betterstack.com/api/v1/applications" && method === "POST") {
+        return jsonOk({
+          data: {
+            id: "app_1",
+            attributes: {
+              name: "Health",
+              token: "app_token",
+              js_tag_token: "js_tag_1",
+              ingesting_host: "e1.eu-nbg-2.betterstackdata.com",
+            },
+          },
+        }, 201)
+      }
+      return jsonErr(404, `unmocked ${method} ${url}`)
+    }) as unknown as typeof fetch
+
+    const adapter = new BetterStackAdapter()
+    const secrets = await adapter.provision(
+      {
+        enabled: true,
+        monitorUrl: "https://example.com/health",
+        monitorName: "Health",
+        checkFrequency: 180,
+        dataRegion: "us_west",
+        teamName: "Your team",
+      },
+      "bs_token",
+    )
+    expect(sourcePosts).toBe(2)
+    expect(secrets.sourceId).toBe("src_eu")
+    expect(secrets.ingestingHost).toContain("eu-nbg-2")
   })
 })
 

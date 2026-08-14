@@ -103,9 +103,9 @@ const BrevoDnsRecordSchema = z.object({
 }).passthrough()
 
 const BrevoDnsRecordsObjectSchema = z.object({
-  brevo_code: BrevoDnsRecordSchema.optional(),
-  dkim_record: BrevoDnsRecordSchema.optional(),
-  dmarc_record: BrevoDnsRecordSchema.optional(),
+  brevo_code: z.union([BrevoDnsRecordSchema, z.null()]).optional(),
+  dkim_record: z.union([BrevoDnsRecordSchema, z.null()]).optional(),
+  dmarc_record: z.union([BrevoDnsRecordSchema, z.null()]).optional(),
 }).passthrough()
 
 const BrevoCreateDomainSchema = z.object({
@@ -626,13 +626,13 @@ Config snapshot: \`config/brevo-domain.json\`
     config: BrevoAdapterConfig,
   ): Promise<ValidationResult> {
     try {
-      const domain = await fetchJson<z.infer<typeof BrevoDomainConfigSchema>>(
-        `https://api.brevo.com/v3/senders/domains/${encodeURIComponent(secrets.domainName)}`,
-        {
-          headers: brevoHeaders(secrets.apiKey),
-          schema: BrevoDomainConfigSchema,
-        },
-      )
+      const domain = await this.getDomainConfig(secrets.domainName, secrets.apiKey)
+      if (!domain) {
+        return {
+          success: false,
+          details: `Could not load Brevo domain configuration for ${secrets.domainName}`,
+        }
+      }
 
       const to = config.testEmail
       if (!to) {
@@ -682,13 +682,10 @@ Config snapshot: \`config/brevo-domain.json\`
     secrets: BrevoSecrets,
     _config: BrevoAdapterConfig,
   ): Promise<WalkthroughData> {
-    const domain = await fetchJson<z.infer<typeof BrevoDomainConfigSchema>>(
-      `https://api.brevo.com/v3/senders/domains/${encodeURIComponent(secrets.domainName)}`,
-      {
-        headers: brevoHeaders(secrets.apiKey),
-        schema: BrevoDomainConfigSchema,
-      },
-    )
+    const domain = await this.getDomainConfig(secrets.domainName, secrets.apiKey)
+    if (!domain) {
+      throw new Error(`Could not load Brevo domain configuration for ${secrets.domainName}`)
+    }
 
     const dns = toDnsRecords(domain.dns_records)
 

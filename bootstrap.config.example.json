@@ -32,7 +32,7 @@
       "monitorName": "Production health",
       "checkFrequency": 180,
       "appName": "web",
-      "dataRegion": "us_west"
+      "dataRegion": "germany"
     },
     "turso": {
       "enabled": true,

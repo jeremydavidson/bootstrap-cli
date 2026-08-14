@@ -294,6 +294,32 @@ describe("Brevo domain onboarding", () => {
     expect(records[0]?.status).toBe(true)
   })
 
+  it("skips null DNS record slots from Brevo", () => {
+    const records = extractBrevoDnsRecords({
+      domain: "hnvy.com",
+      dns_records: {
+        brevo_code: {
+          type: "TXT",
+          host_name: "",
+          value: "brevo-code:abc",
+          status: true,
+        },
+        dkim_record: null,
+        dmarc_record: {
+          type: "TXT",
+          host_name: "_dmarc",
+          value: "v=DMARC1; p=none",
+          status: true,
+        },
+      },
+    })
+    expect(records).toHaveLength(2)
+    expect(records.map((record) => record.value)).toEqual([
+      "brevo-code:abc",
+      "v=DMARC1; p=none",
+    ])
+  })
+
   it("provisions a domain, writes DNS config, and validates pending auth", async () => {
     globalThis.fetch = vi.fn()
       .mockResolvedValueOnce({

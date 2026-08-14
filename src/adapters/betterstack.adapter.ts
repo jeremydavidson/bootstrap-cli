@@ -58,6 +58,19 @@ export function parseAvailableBetterStackTeams(message: string): string[] {
     .filter((name): name is string => Boolean(name))
 }
 
+/**
+ * Parses `Valid options: 'germany'` from Better Stack 422 bodies.
+ */
+export function parseAvailableBetterStackRegions(message: string): string[] {
+  const match = /Valid options:\s*(.+)$/i.exec(message.replace(/\s+/g, " ").trim())
+  if (!match?.[1]) {
+    return []
+  }
+  return [...match[1].matchAll(/'([^']+)'/g)]
+    .map((entry) => entry[1])
+    .filter((name): name is string => Boolean(name))
+}
+
 export const BetterStackAdapterConfigSchema = z.object({
   enabled: z.boolean().default(true),
   monitorUrl: z.string().url(),
@@ -65,7 +78,7 @@ export const BetterStackAdapterConfigSchema = z.object({
   checkFrequency: z.number().int().positive().default(180),
   appName: z.string().min(1).optional(),
   teamName: z.string().min(1).optional(),
-  dataRegion: z.enum(["us_west", "germany", "singapore"]).default("us_west"),
+  dataRegion: z.enum(["us_west", "germany", "singapore"]).default("germany"),
 })
 
 export type BetterStackAdapterConfig = z.infer<
@@ -190,12 +203,13 @@ export class BetterStackAdapter implements ServiceAdapter<BetterStackAdapterConf
       placeholder: DEFAULT_BETTER_STACK_TEAM,
     })
     const dataRegion = await select({
-      message: "Telemetry data region",
+      message: "Telemetry data region (EU is required on Better Stack free tier)",
       options: [
+        { value: "germany", label: "Germany (EU) — free-tier default" },
         { value: "us_west", label: "US West" },
-        { value: "germany", label: "Germany (EU)" },
         { value: "singapore", label: "Singapore" },
       ],
+      initialValue: "germany",
     })
     if (typeof dataRegion !== "string") {
       throw new Error("Cancelled")
@@ -453,6 +467,28 @@ export class BetterStackAdapter implements ServiceAdapter<BetterStackAdapterConf
           `${error instanceof Error ? error.message : String(error)} — Global API tokens with multiple teams need a team name.`
           + " Re-run and enter the Better Stack team name (Uptime monitor details show it).",
         )
+      }
+      const regions = parseAvailableBetterStackRegions(
+        error instanceof Error ? `${error instanceof HttpError ? error.body : ""} ${error.message}` : String(error),
+      )
+      const fallback = regions[0]
+      if (fallback && fallback !== body.data_region) {
+        logger.warn(
+          `Better Stack rejected data region "${String(body.data_region)}"; retrying with "${fallback}"`,
+        )
+        const retry = await fetchJson<z.infer<typeof ResourceEnvelopeSchema>>(
+          "https://telemetry.betterstack.com/api/v1/sources",
+          {
+            method: "POST",
+            headers: authHeaders(masterToken),
+            body: {
+              ...body,
+              data_region: fallback,
+            },
+            schema: ResourceEnvelopeSchema,
+          },
+        )
+        return unwrapResource(retry)
       }
       throw error
     }
