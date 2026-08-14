@@ -143,8 +143,7 @@ function teamQuery(teamName: string | undefined): string {
   return `?team_name=${encodeURIComponent(teamName)}`
 }
 
-export class BetterStackAdapter
-implements ServiceAdapter<BetterStackAdapterConfig, BetterStackSecrets> {
+export class BetterStackAdapter implements ServiceAdapter<BetterStackAdapterConfig, BetterStackSecrets> {
   readonly id = "betterstack"
   readonly name = "Better Stack"
   readonly category = "uptime" as const
