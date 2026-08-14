@@ -6,8 +6,7 @@ import type {
 } from "../config/schema.js"
 import { writeBoilerplate } from "../engine/ast.js"
 import {
-  existingCloudflareApiToken,
-  openBrowser,
+  promptCloudflareApiToken,
   upsertCloudflareDnsRecords,
 } from "../engine/cloudflare-dns.js"
 import { upsertEnvVars } from "../engine/env.js"
@@ -277,87 +276,6 @@ export function resolveBrandedSubdomain(config: {
   return "mail"
 }
 
-export const CLOUDFLARE_DOMAIN_CONNECT_APPLY_URL =
-  "https://dash.cloudflare.com/domainconnect/v2/domainTemplates/providers/brevo.com/services/domain-authentication/apply"
-
-/**
- * Builds Cloudflare Domain Connect apply URL for Brevo's signed template.
- * The public Brevo API does not return a `sig`; Cloudflare still shows the
- * one-time "Authorize DNS records from Brevo" page from these template variables.
- * `verfication_code` matches Brevo's Domain Connect template spelling.
- */
-export function buildBrevoCloudflareDomainConnectUrl(
-  domain: string,
-  records: BrevoDnsRecord[],
-): string {
-  const zone = domain.trim().toLowerCase()
-  const params = new URLSearchParams()
-  params.set("domain", zone)
-  params.set("host", "")
-  const groups: string[] = []
-
-  const relative = (record: BrevoDnsRecord): string => normalizeDnsHost(record.hostName, zone)
-  const txt = records.filter((record) => record.type.toUpperCase() === "TXT")
-  const cname = records.filter((record) => record.type.toUpperCase() === "CNAME")
-
-  const code = txt.find((record) => {
-    const host = relative(record)
-    return (host === "@" || host === "") && /brevo-code/i.test(record.value)
-  })
-  if (code) {
-    params.set("verfication_code", code.value)
-    groups.push("code")
-  }
-
-  const dmarc = txt.find((record) => relative(record).replace(/\.$/, "") === "_dmarc")
-  if (dmarc) {
-    params.set("dmarc_value", dmarc.value)
-    groups.push("dmarc")
-  }
-
-  const dkimCnames = cname
-    .filter((record) => /_domainkey$/i.test(relative(record)))
-    .sort((left, right) => relative(left).localeCompare(relative(right)))
-  if (dkimCnames[0]) {
-    params.set("dkim_selector", relative(dkimCnames[0]).replace(/\._domainkey$/i, ""))
-    params.set("dkimcname", dkimCnames[0].value.replace(/\.$/, ""))
-    groups.push("dkim")
-  }
-  if (dkimCnames[1]) {
-    params.set("dkim_selector2", relative(dkimCnames[1]).replace(/\._domainkey$/i, ""))
-    params.set("dkimcname2", dkimCnames[1].value.replace(/\.$/, ""))
-  }
-
-  const brand = cname.find((record) => {
-    const host = relative(record)
-    return host !== "@"
-      && !host.includes("_domainkey")
-      && !host.startsWith("r.")
-      && !host.startsWith("img.")
-      && !host.includes(".")
-  })
-  const redirect = cname.find((record) => relative(record).startsWith("r."))
-  const image = cname.find((record) => relative(record).startsWith("img."))
-  if (brand) {
-    params.set("brand_host", relative(brand))
-    params.set("brand_value", brand.value.replace(/\.$/, ""))
-    groups.push("brand")
-  }
-  if (redirect) {
-    params.set("r_host", relative(redirect))
-    params.set("r_value", redirect.value.replace(/\.$/, ""))
-    groups.push("r")
-  }
-  if (image) {
-    params.set("img_host", relative(image))
-    params.set("img_value", image.value.replace(/\.$/, ""))
-    groups.push("img")
-  }
-
-  params.set("groupId", groups.join(","))
-  return `${CLOUDFLARE_DOMAIN_CONNECT_APPLY_URL}?${params.toString()}`
-}
-
 /**
  * Best-effort DNS extraction when Zod schema validation rejects the payload.
  */
@@ -422,7 +340,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
       placeholder: "you@example.com",
     })
     const applyDnsViaCloudflare = await confirm({
-      message: "Apply Brevo DNS in Cloudflare (opens a one-time authorize page; no ongoing access)?",
+      message: "Apply Brevo DNS via Cloudflare API token (Zone:Read + DNS:Edit)?",
       initialValue: true,
     })
     if (isCancel(applyDnsViaCloudflare)) {
@@ -524,7 +442,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
 
     if (dnsRecords.length > 0 && config.applyDnsViaCloudflare !== false) {
       try {
-        cloudflareApiToken = existingCloudflareApiToken(config.cloudflareApiToken)
+        cloudflareApiToken = await promptCloudflareApiToken(config.cloudflareApiToken)
         if (cloudflareApiToken) {
           const cfResult = await upsertCloudflareDnsRecords(
             cloudflareApiToken,
@@ -536,23 +454,6 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
             logger.success(cfResult.details)
           } else {
             logger.warn(cfResult.details)
-          }
-        } else if (process.stdin.isTTY) {
-          const applyUrl = buildBrevoCloudflareDomainConnectUrl(
-            created.domain_name,
-            dnsRecords,
-          )
-          logger.info("Opening Cloudflare to authorize DNS records from Brevo…")
-          logger.info("This is a one-time authorization. It does not grant Brevo permission to make future changes.")
-          openBrowser(applyUrl)
-          const { confirm, isCancel } = await import("@clack/prompts")
-          const finished = await confirm({
-            message: "Finished authorizing DNS records in Cloudflare?",
-            initialValue: true,
-          })
-          if (!isCancel(finished) && finished) {
-            dnsAppliedViaCloudflare = true
-            logger.success("Cloudflare Domain Connect authorization recorded")
           }
         }
 
