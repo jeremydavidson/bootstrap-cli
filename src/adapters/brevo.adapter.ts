@@ -17,8 +17,8 @@ export const BrevoAdapterConfigSchema = z.object({
   fromName: z.string().min(1).default("Bootstrap"),
   testEmail: z.string().email().optional(),
   /**
-   * When true, authenticate immediately. When false, skip.
-   * When omitted in interactive runs, prompt after DNS instructions are shown.
+   * When true, authenticate immediately if the silent DNS check was skipped.
+   * The CLI always tries authenticate once to detect existing DNS and will not prompt again.
    */
   attemptAuthenticate: z.boolean().optional(),
 })
@@ -205,35 +205,6 @@ function isNotFoundError(error: unknown): boolean {
 }
 
 /**
- * Resolves whether to authenticate now.
- * true/false from config win; otherwise prompt interactively after DNS is shown.
- */
-async function resolveAttemptAuthenticate(
-  configured: boolean | undefined,
-  domain: string,
-): Promise<boolean> {
-  if (configured === true) {
-    return true
-  }
-  if (configured === false) {
-    return false
-  }
-  if (!process.stdin.isTTY) {
-    return false
-  }
-
-  const { confirm, isCancel } = await import("@clack/prompts")
-  const attemptAuthenticate = await confirm({
-    message: `DNS records for ${domain} are printed above (copy/paste into your DNS provider). Attempt domain authentication now? (requires DNS already configured)`,
-    initialValue: false,
-  })
-  if (isCancel(attemptAuthenticate)) {
-    throw new Error("Cancelled")
-  }
-  return Boolean(attemptAuthenticate)
-}
-
-/**
  * Brevo email adapter — unlimited custom domains under one account.
  */
 export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSecrets> {
@@ -317,38 +288,34 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
       )
     }
 
-    if (dnsRecords.length === 0) {
-      logger.warn(
-        "Brevo returned no parseable DNS records from the domain config API; check the dashboard if records are missing below",
-      )
+    if (!authenticated) {
+      authenticated = await this.authenticateIfDnsPresent(config.domain, apiKey)
+      if (authenticated) {
+        const detail = await this.getDomainConfig(config.domain, apiKey)
+        if (detail) {
+          verified = Boolean(detail.verified) || verified
+          const refreshed = toDnsRecords(detail.dns_records)
+          if (refreshed.length > 0) {
+            dnsRecords = refreshed
+          }
+        }
+      }
+    } else {
+      logger.success(`Brevo domain ${config.domain} is already authenticated`)
     }
 
-    const dnsInstructions = formatBrevoDnsInstructions(created.domain_name, dnsRecords)
-    console.log("")
-    console.log(dnsInstructions)
-    console.log("")
-
-    const shouldAuthenticate = await resolveAttemptAuthenticate(
-      config.attemptAuthenticate,
-      created.domain_name,
-    )
-
-    if (shouldAuthenticate) {
-      try {
-        await fetchJson(
-          `https://api.brevo.com/v3/senders/domains/${encodeURIComponent(config.domain)}/authenticate`,
-          {
-            method: "PUT",
-            headers: brevoHeaders(apiKey),
-          },
-        )
-        authenticated = true
-        logger.success(`Authenticated Brevo domain ${config.domain}`)
-      } catch (error) {
+    if (authenticated) {
+      logger.info(`Brevo DNS for ${created.domain_name} is already in place; skipping copy/paste output`)
+    } else {
+      if (dnsRecords.length === 0) {
         logger.warn(
-          `Brevo authenticate deferred (add DNS first): ${error instanceof Error ? error.message : String(error)}`,
+          "Brevo returned no parseable DNS records from the domain config API; check the dashboard if records are missing below",
         )
       }
+      const dnsInstructions = formatBrevoDnsInstructions(created.domain_name, dnsRecords)
+      console.log("")
+      console.log(dnsInstructions)
+      console.log("")
     }
 
     const fromEmail = config.fromEmail
@@ -485,6 +452,32 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
     }
   }
 
+  /**
+   * Uses Brevo's authenticate endpoint as a DNS-exists check.
+   * Success means records are already live; failure means they still need to be added.
+   */
+  private async authenticateIfDnsPresent(
+    domain: string,
+    apiKey: string,
+  ): Promise<boolean> {
+    try {
+      await fetchJson(
+        `https://api.brevo.com/v3/senders/domains/${encodeURIComponent(domain)}/authenticate`,
+        {
+          method: "PUT",
+          headers: brevoHeaders(apiKey),
+        },
+      )
+      logger.success(`Authenticated Brevo domain ${domain}`)
+      return true
+    } catch (error) {
+      logger.info(
+        `Brevo DNS for ${domain} is not live yet (${error instanceof Error ? error.message : String(error)})`,
+      )
+      return false
+    }
+  }
+
   private async upsertSender(
     fromEmail: string,
     fromName: string,
@@ -572,11 +565,13 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
         senderId: secrets.senderId,
         dnsRecords: secrets.dnsRecords,
         dashboardUrl: "https://app.brevo.com/senders/domains",
-        nextSteps: [
-          "Add the DNS records below at your DNS provider",
-          "Run domain authentication in Brevo (or re-run with attemptAuthenticate: true)",
-          "Send a test email once authenticated",
-        ],
+        nextSteps: secrets.authenticated
+          ? ["Send a test email"]
+          : [
+            "Add the DNS records below at your DNS provider",
+            "Re-run bootstrap-cli after DNS propagates to authenticate",
+            "Send a test email once authenticated",
+          ],
       }, null, 2)}\n`,
       true,
     )

@@ -360,6 +360,11 @@ describe("Brevo domain onboarding", () => {
         }),
       })
       .mockResolvedValueOnce({
+        ok: false,
+        status: 400,
+        text: async () => JSON.stringify({ message: "Domain is not valid" }),
+      })
+      .mockResolvedValueOnce({
         ok: true,
         status: 200,
         text: async () => JSON.stringify({ senders: [] }),
@@ -398,6 +403,7 @@ describe("Brevo domain onboarding", () => {
 
     const { BrevoAdapter } = await import("../src/adapters/brevo.adapter.js")
     const adapter = new BrevoAdapter()
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined)
     const config = {
       enabled: true,
       domain: "example.com",
@@ -411,6 +417,7 @@ describe("Brevo domain onboarding", () => {
     expect(secrets.domainName).toBe("example.com")
     expect(secrets.dnsRecords.length).toBeGreaterThan(0)
     expect(secrets.senderId).toBe("7")
+    expect(logSpy.mock.calls.some((call) => String(call[0]).includes("Brevo DNS records"))).toBe(true)
 
     const dir = mkdtempSync(join(tmpdir(), "bootstrap-brevo-"))
     await adapter.injectCode(dir, secrets, config)
@@ -477,6 +484,28 @@ describe("Brevo domain onboarding", () => {
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
+        text: async () => JSON.stringify({ message: "Domain authenticated" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          domain: "hnvy.com",
+          verified: true,
+          authenticated: true,
+          dns_records: {
+            brevo_code: {
+              type: "TXT",
+              host_name: "",
+              value: "brevo-code:abc",
+              status: true,
+            },
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
         text: async () => JSON.stringify({
           senders: [{ id: 12, email: "hello@hnvy.com", name: "HNVY Wind", active: true }],
         }),
@@ -484,6 +513,7 @@ describe("Brevo domain onboarding", () => {
 
     const { BrevoAdapter } = await import("../src/adapters/brevo.adapter.js")
     const adapter = new BrevoAdapter()
+    const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined)
     const secrets = await adapter.provision(
       {
         enabled: true,
@@ -499,8 +529,10 @@ describe("Brevo domain onboarding", () => {
     expect(secrets.domainName).toBe("hnvy.com")
     expect(secrets.senderId).toBe("12")
     expect(secrets.fromEmail).toBe("hello@hnvy.com")
+    expect(secrets.authenticated).toBe(true)
     expect(secrets.dnsRecords.length).toBeGreaterThan(0)
     expect(secrets.dnsRecords[0]?.value).toContain("brevo-code")
+    expect(logSpy.mock.calls.some((call) => String(call[0]).includes("Brevo DNS records"))).toBe(false)
   })
 })
 
