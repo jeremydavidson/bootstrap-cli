@@ -1,4 +1,4 @@
-import { writeFileSync } from "node:fs"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
 import { resolve } from "node:path"
 
 import {
@@ -6,7 +6,13 @@ import {
   getAdapter,
   getEnabledServiceIds,
 } from "../adapters/index.js"
-import type { BootstrapConfig, MasterTokens, ServiceId } from "../config/schema.js"
+import {
+  type BootstrapConfig,
+  type MasterTokens,
+  parseBootstrapConfig,
+  type ServiceId,
+  type ServicesConfig,
+} from "../config/schema.js"
 import { logger } from "../ui/logger.js"
 import { renderWalkthrough } from "../ui/walkthrough.js"
 import { installPackages } from "./installer.js"
@@ -275,6 +281,114 @@ export async function runBootstrap(
   }
 }
 
+export type BootstrapConfigSaveMode = "replace" | "merge"
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function mergePlainObjects(
+  existing: Record<string, unknown>,
+  incoming: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...existing }
+  for (const [key, value] of Object.entries(incoming)) {
+    if (value === undefined) {
+      continue
+    }
+    const previous = merged[key]
+    if (isPlainObject(value) && isPlainObject(previous)) {
+      merged[key] = mergePlainObjects(previous, value)
+      continue
+    }
+    merged[key] = value
+  }
+  return merged
+}
+
+function mergeServices(
+  existing: ServicesConfig,
+  incoming: ServicesConfig,
+): ServicesConfig {
+  const merged: Record<string, unknown> = { ...existing }
+  for (const [id, incomingService] of Object.entries(incoming)) {
+    if (!incomingService) {
+      continue
+    }
+    const previous = merged[id]
+    merged[id] = isPlainObject(previous)
+      ? mergePlainObjects(previous, incomingService as Record<string, unknown>)
+      : incomingService
+  }
+  return merged as ServicesConfig
+}
+
+function mergeTokens(
+  existing: MasterTokens | undefined,
+  incoming: MasterTokens | undefined,
+  includeTokens: boolean,
+  incomingServiceIds: ServiceId[],
+): MasterTokens | undefined {
+  if (includeTokens) {
+    const merged = { ...existing, ...incoming }
+    return Object.keys(merged).length > 0 ? merged : undefined
+  }
+  if (!existing) {
+    return undefined
+  }
+  const kept: MasterTokens = { ...existing }
+  for (const id of incomingServiceIds) {
+    delete kept[id]
+  }
+  return Object.keys(kept).length > 0 ? kept : undefined
+}
+
+/**
+ * Builds the config written to disk: replace this run's services, or merge into an existing file.
+ */
+export function buildSavedBootstrapConfig(
+  incoming: BootstrapConfig,
+  includeTokens: boolean,
+  mode: BootstrapConfigSaveMode,
+  existing?: BootstrapConfig,
+): BootstrapConfig {
+  const incomingServiceIds = Object.keys(incoming.services) as ServiceId[]
+  if (mode === "merge" && existing) {
+    return {
+      targetDir: incoming.targetDir,
+      services: mergeServices(existing.services, incoming.services),
+      tokens: mergeTokens(
+        existing.tokens,
+        incoming.tokens,
+        includeTokens,
+        incomingServiceIds,
+      ),
+      options: incoming.options,
+    }
+  }
+  return {
+    ...incoming,
+    tokens: includeTokens ? incoming.tokens : undefined,
+  }
+}
+
+/**
+ * Reads an on-disk bootstrap.config.json, or undefined if missing/invalid.
+ */
+export function readExistingBootstrapConfig(path: string): BootstrapConfig | undefined {
+  if (!existsSync(path)) {
+    return undefined
+  }
+  try {
+    return parseBootstrapConfig(JSON.parse(readFileSync(path, "utf8")) as unknown)
+  } catch (error) {
+    logger.warn(
+      `Could not parse existing ${path}: ${error instanceof Error ? error.message : String(error)}`,
+    )
+    return undefined
+  }
+}
+
 /**
  * Writes a sanitized bootstrap.config.json (without ephemeral secrets).
  */
@@ -282,11 +396,10 @@ export function saveBootstrapConfig(
   path: string,
   config: BootstrapConfig,
   includeTokens: boolean,
+  mode: BootstrapConfigSaveMode = "replace",
 ): void {
-  const payload: BootstrapConfig = {
-    ...config,
-    tokens: includeTokens ? config.tokens : undefined,
-  }
+  const existing = mode === "merge" ? readExistingBootstrapConfig(path) : undefined
+  const payload = buildSavedBootstrapConfig(config, includeTokens, mode, existing)
   writeFileSync(path, `${JSON.stringify(payload, null, 2)}\n`, "utf8")
   logger.success(`Saved configuration to ${path}`)
 }

@@ -49,6 +49,7 @@ import {
 } from "../src/engine/ast.js"
 import { detectPackageManager, installPackages } from "../src/engine/installer.js"
 import {
+  buildSavedBootstrapConfig,
   runBootstrap,
   saveBootstrapConfig,
   saveBootstrapSecrets,
@@ -1173,6 +1174,125 @@ describe("runner persistence and full pipeline", () => {
     expect(secrets).toContain("POSTHOG_MASTER_TOKEN=phx_secret")
     expect(secrets).toContain("SENTRY_DSN=")
     expect(secrets).toContain("# posthog (provision): plan limit")
+  })
+
+  it("merges this run's services into an existing bootstrap config", () => {
+    const incoming = {
+      targetDir: "/tmp/app",
+      services: {
+        sentry: {
+          enabled: true,
+          orgSlug: "acme",
+          projectName: "web-v2",
+          platform: "javascript-nextjs" as const,
+        },
+      },
+      tokens: { sentry: "new-sentry" },
+      options: {
+        dryRun: false,
+        skipValidation: false,
+        walkthrough: true,
+      },
+    }
+    const existing = {
+      targetDir: "/tmp/old",
+      services: {
+        sentry: {
+          enabled: true,
+          orgSlug: "acme",
+          teamSlug: "platform",
+          projectName: "web",
+          platform: "javascript-nextjs" as const,
+        },
+        posthog: {
+          enabled: true,
+          projectName: "web",
+          host: "https://us.i.posthog.com",
+        },
+      },
+      tokens: { sentry: "old-sentry", posthog: "phx_keep" },
+      options: {
+        dryRun: true,
+        skipValidation: true,
+        walkthrough: false,
+      },
+    }
+
+    const merged = buildSavedBootstrapConfig(incoming, true, "merge", existing)
+    expect(merged.services.posthog?.projectName).toBe("web")
+    expect(merged.services.sentry?.projectName).toBe("web-v2")
+    expect(merged.services.sentry?.teamSlug).toBe("platform")
+    expect(merged.tokens).toEqual({ sentry: "new-sentry", posthog: "phx_keep" })
+    expect(merged.options.walkthrough).toBe(true)
+    expect(merged.targetDir).toBe("/tmp/app")
+
+    const mergedWithoutTokens = buildSavedBootstrapConfig(
+      incoming,
+      false,
+      "merge",
+      existing,
+    )
+    expect(mergedWithoutTokens.tokens).toEqual({ posthog: "phx_keep" })
+
+    const replaced = buildSavedBootstrapConfig(incoming, false, "replace", existing)
+    expect(replaced.services.posthog).toBeUndefined()
+    expect(replaced.tokens).toBeUndefined()
+    expect(replaced.services.sentry?.projectName).toBe("web-v2")
+  })
+
+  it("merges this run into an existing bootstrap.config.json on disk", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-merge-"))
+    const configPath = join(dir, "bootstrap.config.json")
+    saveBootstrapConfig(
+      configPath,
+      {
+        targetDir: dir,
+        services: {
+          posthog: {
+            enabled: true,
+            projectName: "web",
+            host: "https://us.i.posthog.com",
+          },
+        },
+        tokens: { posthog: "phx_keep" },
+        options: {
+          dryRun: false,
+          skipValidation: false,
+          walkthrough: false,
+        },
+      },
+      true,
+    )
+    saveBootstrapConfig(
+      configPath,
+      {
+        targetDir: dir,
+        services: {
+          sentry: {
+            enabled: true,
+            orgSlug: "acme",
+            projectName: "web",
+            platform: "javascript-nextjs",
+          },
+        },
+        tokens: { sentry: "sntrys_new" },
+        options: {
+          dryRun: false,
+          skipValidation: false,
+          walkthrough: false,
+        },
+      },
+      true,
+      "merge",
+    )
+    const saved = JSON.parse(readFileSync(configPath, "utf8")) as {
+      services: { sentry?: unknown; posthog?: unknown }
+      tokens?: { sentry?: string; posthog?: string }
+    }
+    expect(saved.services.posthog).toBeDefined()
+    expect(saved.services.sentry).toBeDefined()
+    expect(saved.tokens?.posthog).toBe("phx_keep")
+    expect(saved.tokens?.sentry).toBe("sntrys_new")
   })
 
   it("provisions injects and validates with mocked APIs", async () => {

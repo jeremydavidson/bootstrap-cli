@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 import { resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 
@@ -15,6 +15,7 @@ import {
   type ServicesConfig,
 } from "./config/schema.js"
 import {
+  type BootstrapConfigSaveMode,
   runBootstrap,
   saveBootstrapConfig,
   saveBootstrapSecrets,
@@ -125,6 +126,34 @@ async function confirmPrompt(
   return Boolean(result)
 }
 
+/**
+ * Asks how to write bootstrap.config.json when a previous file already exists.
+ */
+async function promptConfigSaveMode(configPath: string): Promise<BootstrapConfigSaveMode> {
+  if (!existsSync(configPath)) {
+    return "replace"
+  }
+  const result = await p.select({
+    message: "How should bootstrap.config.json be updated?",
+    options: [
+      {
+        value: "merge",
+        label: "Merge this run (keep other services already in the file)",
+      },
+      {
+        value: "replace",
+        label: "Replace services with this run's selection only",
+      },
+    ],
+    initialValue: "merge",
+  })
+  if (p.isCancel(result)) {
+    p.cancel("Cancelled.")
+    process.exit(0)
+  }
+  return result === "replace" ? "replace" : "merge"
+}
+
 function loadConfigFromFile(
   configPath: string,
   options: CliOptions,
@@ -168,7 +197,8 @@ async function maybeSaveConfig(
   )
 
   const configPath = resolve(config.targetDir, "bootstrap.config.json")
-  saveBootstrapConfig(configPath, config, includeTokens)
+  const saveMode = await promptConfigSaveMode(configPath)
+  saveBootstrapConfig(configPath, config, includeTokens, saveMode)
 
   const secretsPath = resolve(config.targetDir, ".env.bootstrap")
   saveBootstrapSecrets(secretsPath, secretsByService, {
