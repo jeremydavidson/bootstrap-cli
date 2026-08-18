@@ -1,0 +1,573 @@
+import { existsSync, readFileSync } from "node:fs"
+import { dirname, join, relative } from "node:path"
+
+import { Project, SyntaxKind } from "ts-morph"
+
+import type { ServiceId } from "../config/schema.js"
+import { logger } from "../ui/logger.js"
+import { writeBoilerplate } from "./ast.js"
+
+export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
+  "sentry",
+  "posthog",
+  "resend",
+  "brevo",
+  "betterstack",
+  "turso",
+]
+
+export interface StartupPathLayout {
+  libDir: string
+  instrumentationFile: string
+  checksModule: string
+  sentryServerModule: string
+  sentryEdgeModule: string
+}
+
+/**
+ * Masks a secret for startup logs while leaving enough prefix/suffix to identify it.
+ */
+export function obfuscateSecret(value: string): string {
+  const trimmed = value.trim()
+  if (trimmed.length === 0) {
+    return "(empty)"
+  }
+  if (trimmed.length <= 8) {
+    return "••••"
+  }
+  return `${trimmed.slice(0, 4)}…${trimmed.slice(-4)}`
+}
+
+/**
+ * Unions previously injected platforms with this run, preserving a stable order.
+ */
+export function mergeStartupPlatforms(
+  existing: string[],
+  incoming: string[],
+): ServiceId[] {
+  const allowed = new Set<string>(STARTUP_PLATFORM_ORDER)
+  const selected = new Set<ServiceId>()
+  for (const id of [...existing, ...incoming]) {
+    if (allowed.has(id)) {
+      selected.add(id as ServiceId)
+    }
+  }
+  return STARTUP_PLATFORM_ORDER.filter((id) => selected.has(id))
+}
+
+/**
+ * Reads service ids from an existing lib/startup-platforms.ts file.
+ */
+export function parseStartupPlatformsSource(source: string): ServiceId[] {
+  const quoted = [...source.matchAll(/"([a-z]+)"/g)].map((match) => match[1] ?? "")
+  return mergeStartupPlatforms(quoted, [])
+}
+
+/**
+ * Emits the platforms registry imported by the app startup checker.
+ */
+export function buildStartupPlatformsSource(platforms: ServiceId[]): string {
+  const list = platforms.map((id) => `"${id}"`).join(", ")
+  return `/**
+ * Platforms selected by bootstrap-cli for Next.js startup connectivity checks.
+ */
+export const startupPlatforms = [${list}] as const
+
+export type StartupPlatform = (typeof startupPlatforms)[number]
+`
+}
+
+function toModuleSpecifier(fromFile: string, toFile: string): string {
+  const rel = relative(dirname(fromFile), toFile).replaceAll("\\", "/")
+  const withoutExt = rel.replace(/\.tsx?$/, "")
+  if (withoutExt.startsWith(".")) {
+    return withoutExt
+  }
+  return `./${withoutExt}`
+}
+
+/**
+ * Resolves lib/ and instrumentation.ts for app/ or src/app layouts.
+ */
+export function resolveStartupPathLayout(targetDir: string): StartupPathLayout {
+  const srcApp = existsSync(join(targetDir, "src/app"))
+  const srcLib = existsSync(join(targetDir, "src/lib"))
+  const rootLib = existsSync(join(targetDir, "lib"))
+  const libDir = srcLib || (srcApp && !rootLib) ? "src/lib" : "lib"
+  const instrumentationFile = srcApp ? "src/instrumentation.ts" : "instrumentation.ts"
+  return {
+    libDir,
+    instrumentationFile,
+    checksModule: toModuleSpecifier(
+      instrumentationFile,
+      join(libDir, "startup-checks.ts"),
+    ),
+    sentryServerModule: toModuleSpecifier(instrumentationFile, "sentry.server.config.ts"),
+    sentryEdgeModule: toModuleSpecifier(instrumentationFile, "sentry.edge.config.ts"),
+  }
+}
+
+/**
+ * Next.js register() hook that runs startup checks on the Node.js runtime.
+ */
+export function buildInstrumentationSource(layout: StartupPathLayout, sentry: boolean): string {
+  const sentryImport = sentry
+    ? `import * as Sentry from "@sentry/nextjs"
+
+`
+    : ""
+  const sentryBlock = sentry
+    ? `  if (process.env.NEXT_RUNTIME === "edge") {
+    await import("${layout.sentryEdgeModule}")
+    return
+  }
+
+  if (process.env.NEXT_RUNTIME === "nodejs") {
+    await import("${layout.sentryServerModule}")
+  }
+
+`
+    : `  if (process.env.NEXT_RUNTIME === "edge") {
+    return
+  }
+
+`
+  const sentryExport = sentry
+    ? `
+export const onRequestError = Sentry.captureRequestError
+`
+    : ""
+
+  return `${sentryImport}/**
+ * Next.js instrumentation hook written by bootstrap-cli.
+ * Runs platform connectivity checks once on Node.js server startup.
+ */
+export async function register(): Promise<void> {
+${sentryBlock}  const { runStartupChecks } = await import("${layout.checksModule}")
+  await runStartupChecks()
+}
+${sentryExport}`
+}
+
+/**
+ * App-side startup checker: env status (secrets obfuscated) plus HTTP connectivity.
+ */
+export function buildStartupChecksSource(): string {
+  return `import { startupPlatforms } from "./startup-platforms"
+
+const ANSI = {
+  reset: "\\x1b[0m",
+  bold: "\\x1b[1m",
+  dim: "\\x1b[2m",
+  red: "\\x1b[31m",
+  green: "\\x1b[32m",
+  yellow: "\\x1b[33m",
+  magenta: "\\x1b[35m",
+  cyan: "\\x1b[36m",
+} as const
+
+const CHECK_TIMEOUT_MS = 8000
+
+interface PlatformCheck {
+  title: string
+  icon: string
+  envKeys: string[]
+  requiredAny: string[]
+  requiredAll: string[]
+  probe: () => Promise<string>
+}
+
+function paint(color: string, text: string): string {
+  return \`\${color}\${text}\${ANSI.reset}\`
+}
+
+function obfuscateSecret(value: string): string {
+  const trimmed = value.trim()
+  if (trimmed.length === 0) {
+    return "(empty)"
+  }
+  if (trimmed.length <= 8) {
+    return "••••"
+  }
+  return \`\${trimmed.slice(0, 4)}…\${trimmed.slice(-4)}\`
+}
+
+function logLine(icon: string, color: string, label: string, detail: string): void {
+  const padded = label.padEnd(28)
+  console.log(\`  \${color}\${icon}\${ANSI.reset}  \${paint(ANSI.bold, padded)} \${paint(ANSI.dim, detail)}\`)
+}
+
+function readEnv(name: string): string | undefined {
+  const value = process.env[name]
+  if (typeof value !== "string") {
+    return undefined
+  }
+  const trimmed = value.trim()
+  return trimmed.length > 0 ? trimmed : undefined
+}
+
+function firstEnv(names: string[]): string | undefined {
+  for (const name of names) {
+    const value = readEnv(name)
+    if (value) {
+      return value
+    }
+  }
+  return undefined
+}
+
+async function ping(
+  url: string,
+  init: RequestInit,
+  accept: (status: number) => boolean,
+): Promise<string> {
+  const response = await fetch(url, {
+    ...init,
+    redirect: "follow",
+    signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+  })
+  if (!accept(response.status)) {
+    throw new Error(\`HTTP \${response.status}\`)
+  }
+  return \`HTTP \${response.status}\`
+}
+
+function sentryEnvelopeUrl(dsn: string): string {
+  const parsed = new URL(dsn)
+  const projectId = parsed.pathname.replace(/^\\//, "").replace(/\\/$/, "")
+  if (!parsed.username || !projectId) {
+    throw new Error("Sentry DSN is missing a public key or project id")
+  }
+  return \`\${parsed.protocol}//\${parsed.host}/api/\${projectId}/envelope/\`
+}
+
+function tursoHttpUrl(databaseUrl: string): string {
+  if (databaseUrl.startsWith("libsql://")) {
+    return \`https://\${databaseUrl.slice("libsql://".length)}\`
+  }
+  return databaseUrl.replace(/\\/$/, "")
+}
+
+const platformChecks: Record<string, PlatformCheck> = {
+  sentry: {
+    title: "Sentry",
+    icon: "🐛",
+    envKeys: ["SENTRY_DSN", "NEXT_PUBLIC_SENTRY_DSN"],
+    requiredAny: ["SENTRY_DSN", "NEXT_PUBLIC_SENTRY_DSN"],
+    requiredAll: [],
+    probe: async () => {
+      const dsn = firstEnv(["SENTRY_DSN", "NEXT_PUBLIC_SENTRY_DSN"])
+      if (!dsn) {
+        throw new Error("Sentry DSN is not set")
+      }
+      return ping(
+        sentryEnvelopeUrl(dsn),
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/x-sentry-envelope" },
+          body: "",
+        },
+        (status) => status >= 200 && status < 500,
+      )
+    },
+  },
+  posthog: {
+    title: "PostHog",
+    icon: "🦔",
+    envKeys: ["POSTHOG_API_KEY", "NEXT_PUBLIC_POSTHOG_KEY", "POSTHOG_HOST", "NEXT_PUBLIC_POSTHOG_HOST"],
+    requiredAny: ["POSTHOG_API_KEY", "NEXT_PUBLIC_POSTHOG_KEY"],
+    requiredAll: [],
+    probe: async () => {
+      const key = firstEnv(["POSTHOG_API_KEY", "NEXT_PUBLIC_POSTHOG_KEY"])
+      const host = (firstEnv(["POSTHOG_HOST", "NEXT_PUBLIC_POSTHOG_HOST"])
+        ?? "https://us.i.posthog.com").replace(/\\/$/, "")
+      if (!key) {
+        throw new Error("PostHog API key is not set")
+      }
+      return ping(
+        \`\${host}/decide/?v=3\`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            token: key,
+            distinct_id: "startup-check",
+          }),
+        },
+        (status) => status >= 200 && status < 300,
+      )
+    },
+  },
+  resend: {
+    title: "Resend",
+    icon: "📧",
+    envKeys: ["RESEND_API_KEY", "RESEND_DOMAIN"],
+    requiredAny: ["RESEND_API_KEY"],
+    requiredAll: [],
+    probe: async () => {
+      const apiKey = readEnv("RESEND_API_KEY")
+      if (!apiKey) {
+        throw new Error("RESEND_API_KEY is not set")
+      }
+      return ping(
+        "https://api.resend.com/domains",
+        {
+          headers: { Authorization: \`Bearer \${apiKey}\` },
+        },
+        (status) => status >= 200 && status < 300,
+      )
+    },
+  },
+  brevo: {
+    title: "Brevo",
+    icon: "✉️",
+    envKeys: ["BREVO_API_KEY", "BREVO_DOMAIN", "BREVO_FROM_EMAIL"],
+    requiredAny: ["BREVO_API_KEY"],
+    requiredAll: [],
+    probe: async () => {
+      const apiKey = readEnv("BREVO_API_KEY")
+      if (!apiKey) {
+        throw new Error("BREVO_API_KEY is not set")
+      }
+      return ping(
+        "https://api.brevo.com/v3/account",
+        {
+          headers: { "api-key": apiKey },
+        },
+        (status) => status >= 200 && status < 300,
+      )
+    },
+  },
+  betterstack: {
+    title: "Better Stack",
+    icon: "📡",
+    envKeys: [
+      "BETTERSTACK_MONITOR_ID",
+      "BETTERSTACK_MONITOR_URL",
+      "NEXT_PUBLIC_BETTER_STACK_SOURCE_TOKEN",
+      "NEXT_PUBLIC_BETTER_STACK_INGESTING_URL",
+    ],
+    requiredAny: [
+      "BETTERSTACK_MONITOR_ID",
+      "NEXT_PUBLIC_BETTER_STACK_SOURCE_TOKEN",
+      "NEXT_PUBLIC_BETTER_STACK_INGESTING_URL",
+    ],
+    requiredAll: [],
+    probe: async () => {
+      const ingesting = readEnv("NEXT_PUBLIC_BETTER_STACK_INGESTING_URL")
+      if (ingesting) {
+        return ping(ingesting, { method: "GET" }, (status) => status > 0)
+      }
+      return ping(
+        "https://uptime.betterstack.com",
+        { method: "GET" },
+        (status) => status >= 200 && status < 500,
+      )
+    },
+  },
+  turso: {
+    title: "Turso",
+    icon: "🗄️",
+    envKeys: ["TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN"],
+    requiredAny: [],
+    requiredAll: ["TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN"],
+    probe: async () => {
+      const databaseUrl = readEnv("TURSO_DATABASE_URL")
+      const authToken = readEnv("TURSO_AUTH_TOKEN")
+      if (!databaseUrl || !authToken) {
+        throw new Error("Turso database URL or auth token is not set")
+      }
+      return ping(
+        \`\${tursoHttpUrl(databaseUrl)}/v2/pipeline\`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: \`Bearer \${authToken}\`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            requests: [{ type: "execute", stmt: { sql: "SELECT 1" } }],
+          }),
+        },
+        (status) => status >= 200 && status < 300,
+      )
+    },
+  },
+}
+
+/**
+ * Logs env + connectivity for every requested platform, then throws if any check failed.
+ */
+export async function runStartupChecks(): Promise<void> {
+  if (process.env.SKIP_STARTUP_CHECKS === "1" || process.env.SKIP_STARTUP_CHECKS === "true") {
+    console.log(paint(ANSI.yellow, "  ⚠   Startup checks skipped (SKIP_STARTUP_CHECKS)"))
+    return
+  }
+
+  const divider = paint(ANSI.dim, "────────────────────────────────────────────")
+  console.log("")
+  console.log(divider)
+  console.log(\`  \${paint(ANSI.bold + ANSI.cyan, "🚀  Startup checks")}\`)
+  console.log(paint(ANSI.dim, "  Validating configured platforms before serving traffic"))
+  console.log(divider)
+
+  const failures: string[] = []
+
+  for (const id of startupPlatforms) {
+    const spec = platformChecks[id]
+    if (!spec) {
+      continue
+    }
+
+    logLine(spec.icon, ANSI.magenta, spec.title, "checking environment and connectivity")
+
+    for (const key of spec.envKeys) {
+      const value = readEnv(key)
+      if (value) {
+        logLine("🔐", ANSI.cyan, key, obfuscateSecret(value))
+      } else if (spec.requiredAll.includes(key)
+        || (spec.requiredAny.includes(key) && !firstEnv(spec.requiredAny))) {
+        logLine("🔐", ANSI.red, key, "missing")
+      } else {
+        logLine("🔐", ANSI.yellow, key, "not set")
+      }
+    }
+
+    const missingAll = spec.requiredAll.filter((key) => !readEnv(key))
+    const missingAny = spec.requiredAny.length > 0 && !firstEnv(spec.requiredAny)
+    if (missingAll.length > 0 || missingAny) {
+      const detail = missingAll.length > 0
+        ? \`missing \${missingAll.join(", ")}\`
+        : \`missing \${spec.requiredAny.join(" or ")}\`
+      logLine("✖", ANSI.red, spec.title, detail)
+      failures.push(\`\${spec.title}: \${detail}\`)
+      continue
+    }
+
+    try {
+      const detail = await spec.probe()
+      logLine("✔", ANSI.green, spec.title, \`connected (\${detail})\`)
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error)
+      logLine("✖", ANSI.red, spec.title, detail)
+      failures.push(\`\${spec.title}: \${detail}\`)
+    }
+  }
+
+  console.log(divider)
+  if (failures.length > 0) {
+    console.log(\`  \${paint(ANSI.bold + ANSI.red, "❌  Startup checks failed")}\`)
+    for (const failure of failures) {
+      console.log(paint(ANSI.red, \`     • \${failure}\`))
+    }
+    console.log(divider)
+    console.log("")
+    throw new Error(\`Startup checks failed: \${failures.join("; ")}\`)
+  }
+
+  console.log(\`  \${paint(ANSI.bold + ANSI.green, "✅  All platforms ready")}\`)
+  console.log(divider)
+  console.log("")
+}
+`
+}
+
+function insertStartupCall(sourceText: string, checksModule: string): string {
+  if (sourceText.includes("runStartupChecks")) {
+    return sourceText
+  }
+
+  const project = new Project({
+    useInMemoryFileSystem: true,
+    compilerOptions: {
+      allowJs: true,
+      esModuleInterop: true,
+    },
+  })
+  const sourceFile = project.createSourceFile("instrumentation.ts", sourceText, { overwrite: true })
+  const call = `if (process.env.NEXT_RUNTIME !== "edge") {
+    const { runStartupChecks } = await import("${checksModule}")
+    await runStartupChecks()
+  }`
+
+  const registerFn = sourceFile.getFunctions().find((fn) => fn.getName() === "register")
+  if (registerFn) {
+    if (!registerFn.isAsync()) {
+      registerFn.setIsAsync(true)
+    }
+    const body = registerFn.getBody()
+    if (body && body.isKind(SyntaxKind.Block)) {
+      registerFn.insertStatements(0, call)
+      return `${sourceFile.getFullText().trimEnd()}\n`
+    }
+  }
+
+  sourceFile.addStatements(`
+export async function register(): Promise<void> {
+  ${call}
+}
+`)
+  return `${sourceFile.getFullText().trimEnd()}\n`
+}
+
+/**
+ * Writes startup check modules and wires Next.js instrumentation.ts.
+ */
+export async function injectStartupChecks(
+  targetDir: string,
+  platforms: ServiceId[],
+): Promise<void> {
+  if (platforms.length === 0) {
+    return
+  }
+
+  const layout = resolveStartupPathLayout(targetDir)
+  const platformsPath = join(layout.libDir, "startup-platforms.ts")
+  const checksPath = join(layout.libDir, "startup-checks.ts")
+  const existingPlatforms = existsSync(join(targetDir, platformsPath))
+    ? parseStartupPlatformsSource(readFileSync(join(targetDir, platformsPath), "utf8"))
+    : []
+  const merged = mergeStartupPlatforms(existingPlatforms, platforms)
+
+  writeBoilerplate(
+    targetDir,
+    platformsPath,
+    buildStartupPlatformsSource(merged),
+    true,
+  )
+  writeBoilerplate(
+    targetDir,
+    checksPath,
+    buildStartupChecksSource(),
+    true,
+  )
+
+  const sentry = merged.includes("sentry")
+    || existsSync(join(targetDir, "sentry.server.config.ts"))
+  const instrumentationFull = join(targetDir, layout.instrumentationFile)
+
+  if (!existsSync(instrumentationFull)) {
+    writeBoilerplate(
+      targetDir,
+      layout.instrumentationFile,
+      buildInstrumentationSource(layout, sentry),
+      true,
+    )
+    logger.success("Injected Next.js startup connectivity checks")
+    return
+  }
+
+  const current = readFileSync(instrumentationFull, "utf8")
+  if (current.includes("runStartupChecks")) {
+    logger.debug("Startup checks already registered in instrumentation.ts")
+    return
+  }
+
+  writeBoilerplate(
+    targetDir,
+    layout.instrumentationFile,
+    insertStartupCall(current, layout.checksModule),
+    true,
+  )
+  logger.success("Wired startup connectivity checks into instrumentation.ts")
+}

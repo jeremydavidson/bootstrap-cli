@@ -16,6 +16,7 @@ import {
 import { logger } from "../ui/logger.js"
 import { renderWalkthrough } from "../ui/walkthrough.js"
 import { installPackages } from "./installer.js"
+import { injectStartupChecks } from "./startup-checks.js"
 
 export type IntegrationStage =
   | "provision"
@@ -158,6 +159,21 @@ export async function runBootstrap(
       logger.success(`Injected ${adapter.name} into codebase`)
     } catch (error) {
       recordFailure(id, adapter.name, "inject", errorMessage(error))
+    }
+  }
+
+  if (dryRun) {
+    logger.info("[dry-run] Would inject startup connectivity checks")
+  } else {
+    const checkPlatforms = enabled.filter((id) => Boolean(secretsByService[id]))
+    if (checkPlatforms.length > 0) {
+      try {
+        await injectStartupChecks(targetDir, checkPlatforms)
+      } catch (error) {
+        logger.warn(
+          `Startup checks inject failed: ${errorMessage(error)}`,
+        )
+      }
     }
   }
 

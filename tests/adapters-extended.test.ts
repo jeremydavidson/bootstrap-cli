@@ -1357,6 +1357,8 @@ describe("runner persistence and full pipeline", () => {
     expect(result.provisioned).toEqual(["sentry"])
     expect(result.validation[0]?.success).toBe(true)
     expect(readFileSync(join(dir, "sentry.client.config.ts"), "utf8")).toContain("Sentry.init")
+    expect(readFileSync(join(dir, "instrumentation.ts"), "utf8")).toContain("runStartupChecks")
+    expect(readFileSync(join(dir, "lib/startup-platforms.ts"), "utf8")).toContain("\"sentry\"")
   })
 
   it("continues provisioning after a vendor API failure", async () => {
