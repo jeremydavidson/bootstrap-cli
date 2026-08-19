@@ -226,7 +226,7 @@ async function createAccessPolicyToken(
 }
 
 export class GrafanaAdapter
-implements ServiceAdapter<GrafanaAdapterConfig, GrafanaSecrets> {
+  implements ServiceAdapter<GrafanaAdapterConfig, GrafanaSecrets> {
   readonly id = "grafana"
   readonly name = "Grafana Cloud"
   readonly category = "observability" as const

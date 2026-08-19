@@ -125,7 +125,7 @@ async function createIngestLicenseKey(
 }
 
 export class NewRelicAdapter
-implements ServiceAdapter<NewRelicAdapterConfig, NewRelicSecrets> {
+  implements ServiceAdapter<NewRelicAdapterConfig, NewRelicSecrets> {
   readonly id = "newrelic"
   readonly name = "New Relic"
   readonly category = "observability" as const
