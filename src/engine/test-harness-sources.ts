@@ -220,7 +220,7 @@ const PLATFORMS = {
     title: "Brevo",
     summary:
       "Send a real transactional message from the authenticated sender domain using the Brevo HTTP API.",
-    dashboardHref: "https://app.brevo.com/email/transactional",
+    dashboardHref: "https://app.brevo.com/transactional/email/logs",
     dashboardLabel: "Open Brevo transactional logs",
     lookFor: [
       "A message in your inbox from the configured BREVO_FROM_EMAIL address.",
