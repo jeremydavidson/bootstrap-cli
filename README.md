@@ -1,18 +1,60 @@
 # Bootstrap CLI
 
-TypeScript CLI (`npx @org/bootstrap-cli`) that provisions, configures, tests, and validates
-third-party developer service integrations for web applications.
+TypeScript CLI that provisions, configures, tests, and validates third-party developer
+service integrations for web applications. The npm name is `@org/bootstrap-cli`; it is
+**not published**, so `npx @org/bootstrap-cli` from the public registry will not work.
 
-## Services
+## Run against any project
 
-- **Sentry** — create project, retrieve DSN, inject Next.js config
-- **PostHog** — create project, retrieve API key, inject provider
-- **Resend** — add domain, create API key, write client helper
-- **Brevo** — onboard unlimited custom domains, apply DNS via Cloudflare, inject client config (Resend alternative)
-- **Better Stack** — create uptime monitor, telemetry source, and error-tracking app (RUM JS tag)
-- **Turso** — create database, retrieve connection URI + auth token
+From this machine, the shortest path is the `setup-monitoring` wrapper (see below). You
+do **not** need to publish to npm.
 
-## Quick start
+### PATH wrapper (recommended)
+
+`scripts/setup-monitoring` lives next to this package. After it is on your `PATH`
+(this repo’s `scripts/` folder, or a symlink in `~/.local/bin`):
+
+```bash
+cd /path/to/your-app
+setup-monitoring
+```
+
+That is the same as `setup-monitoring --dir "$PWD"`. You can also pass a path:
+
+```bash
+setup-monitoring --dir /path/to/your-app
+setup-monitoring --dir /path/to/your-app --inject-test-harness --dry-run
+setup-monitoring --config /path/to/bootstrap.config.json --non-interactive
+```
+
+Override the package location with `SETUP_MONITORING_HOME` if this repo is not at
+`…/setup-monitoring` next to `scripts/`.
+
+### npx without a registry
+
+npx can execute a **local folder** that has `package.json` `bin`. Build once, then:
+
+```bash
+npx --yes /Users/jeremy/dev/tools/setup-monitoring --dir /path/to/your-app
+```
+
+`--yes` skips the install prompt. The first run may copy the package into the npx cache;
+later runs reuse it. If `dist/index.js` is missing, run `yarn build` in `setup-monitoring`
+first.
+
+Equivalent without npx:
+
+```bash
+cd /Users/jeremy/dev/tools/setup-monitoring
+yarn install
+yarn build
+node dist/index.js --dir /path/to/your-app
+```
+
+`npm link` / `yarn link` from `setup-monitoring` also exposes the `bootstrap-cli` bin
+globally, still without publishing.
+
+## Quick start (from this package)
 
 ```bash
 cd setup-monitoring
@@ -24,14 +66,23 @@ node dist/index.js --help
 ### Interactive
 
 ```bash
-npx @org/bootstrap-cli --dir ../my-app
+setup-monitoring --dir ../my-app
 ```
 
 ### Non-interactive
 
 ```bash
-npx @org/bootstrap-cli --config ./bootstrap.config.json --non-interactive
+setup-monitoring --config ./bootstrap.config.json --non-interactive
 ```
+
+## Services
+
+- **Sentry** — create project, retrieve DSN, inject Next.js config
+- **PostHog** — create project, retrieve API key, inject provider
+- **Resend** — add domain, create API key, write client helper
+- **Brevo** — onboard unlimited custom domains, apply DNS via Cloudflare, inject client config (Resend alternative)
+- **Better Stack** — create uptime monitor, telemetry source, and error-tracking app (RUM JS tag)
+- **Turso** — create database, retrieve connection URI + auth token
 
 ## CLI flags
 
