@@ -14,12 +14,15 @@ export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
   "brevo",
   "betterstack",
   "turso",
+  "grafana",
+  "newrelic",
 ]
 
 export interface StartupPathLayout {
   libDir: string
   instrumentationFile: string
   checksModule: string
+  otelModule: string
   sentryServerModule: string
   sentryEdgeModule: string
 }
@@ -102,6 +105,10 @@ export function resolveStartupPathLayout(targetDir: string): StartupPathLayout {
       instrumentationFile,
       join(libDir, "startup-checks.ts"),
     ),
+    otelModule: toModuleSpecifier(
+      instrumentationFile,
+      join(libDir, "otel.ts"),
+    ),
     sentryServerModule: toModuleSpecifier(instrumentationFile, "sentry.server.config.ts"),
     sentryEdgeModule: toModuleSpecifier(instrumentationFile, "sentry.edge.config.ts"),
   }
@@ -110,28 +117,40 @@ export function resolveStartupPathLayout(targetDir: string): StartupPathLayout {
 /**
  * Next.js register() hook that runs startup checks on the Node.js runtime.
  */
-export function buildInstrumentationSource(layout: StartupPathLayout, sentry: boolean): string {
+export function buildInstrumentationSource(
+  layout: StartupPathLayout,
+  sentry: boolean,
+  otel = false,
+): string {
   const sentryImport = sentry
     ? `import * as Sentry from "@sentry/nextjs"
 
 `
     : ""
-  const sentryBlock = sentry
+  const otelRegister = otel
+    ? `    const { registerOTelFromEnv } = await import("${layout.otelModule}")
+    registerOTelFromEnv()
+`
+    : ""
+  const nodeBlock = sentry || otel
+    ? `  if (process.env.NEXT_RUNTIME === "nodejs") {
+${sentry ? `    await import("${layout.sentryServerModule}")
+` : ""}${otelRegister}  }
+
+`
+    : ""
+  const runtimeBlock = sentry
     ? `  if (process.env.NEXT_RUNTIME === "edge") {
     await import("${layout.sentryEdgeModule}")
     return
   }
 
-  if (process.env.NEXT_RUNTIME === "nodejs") {
-    await import("${layout.sentryServerModule}")
-  }
-
-`
+${nodeBlock}`
     : `  if (process.env.NEXT_RUNTIME === "edge") {
     return
   }
 
-`
+${nodeBlock}`
   const sentryExport = sentry
     ? `
 export const onRequestError = Sentry.captureRequestError
@@ -143,7 +162,7 @@ export const onRequestError = Sentry.captureRequestError
  * Runs platform connectivity checks once on Node.js server startup.
  */
 export async function register(): Promise<void> {
-${sentryBlock}  const { runStartupChecks } = await import("${layout.checksModule}")
+${runtimeBlock}  const { runStartupChecks } = await import("${layout.checksModule}")
   await runStartupChecks()
 }
 ${sentryExport}`
@@ -246,6 +265,80 @@ function tursoHttpUrl(databaseUrl: string): string {
     return \`https://\${databaseUrl.slice("libsql://".length)}\`
   }
   return databaseUrl.replace(/\\/$/, "")
+}
+
+function parseOtlpHeaders(raw: string): Record<string, string> {
+  const headers: Record<string, string> = {}
+  for (const part of raw.split(",")) {
+    const index = part.indexOf("=")
+    if (index <= 0) {
+      continue
+    }
+    const key = part.slice(0, index).trim()
+    const value = decodeURIComponent(part.slice(index + 1).trim())
+    if (key.length > 0) {
+      headers[key] = value
+    }
+  }
+  return headers
+}
+
+function otlpTracesUrl(endpoint: string): string {
+  const trimmed = endpoint.replace(/\\/$/, "")
+  if (trimmed.endsWith("/v1/traces")) {
+    return trimmed
+  }
+  return \`\${trimmed}/v1/traces\`
+}
+
+function randomHex(byteLength: number): string {
+  const bytes = new Uint8Array(byteLength)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
+}
+
+function otlpJsonTrace(name: string, serviceName: string): string {
+  const startNs = String(BigInt(Date.now()) * 1_000_000n)
+  const endNs = String(BigInt(Date.now()) * 1_000_000n + 1_000_000n)
+  return JSON.stringify({
+    resourceSpans: [{
+      resource: {
+        attributes: [
+          { key: "service.name", value: { stringValue: serviceName } },
+        ],
+      },
+      scopeSpans: [{
+        scope: { name: "bootstrap-cli-startup" },
+        spans: [{
+          traceId: randomHex(16),
+          spanId: randomHex(8),
+          name,
+          kind: 1,
+          startTimeUnixNano: startNs,
+          endTimeUnixNano: endNs,
+          attributes: [
+            { key: "proof", value: { stringValue: "startup-check" } },
+          ],
+        }],
+      }],
+    }],
+  })
+}
+
+async function pingOtlp(endpoint: string, headersRaw: string, spanName: string): Promise<string> {
+  const serviceName = readEnv("OTEL_SERVICE_NAME") ?? "next-app"
+  return ping(
+    otlpTracesUrl(endpoint),
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...parseOtlpHeaders(headersRaw),
+      },
+      body: otlpJsonTrace(spanName, serviceName),
+    },
+    (status) => status >= 200 && status < 300,
+  )
 }
 
 const platformChecks: Record<string, PlatformCheck> = {
@@ -393,6 +486,48 @@ const platformChecks: Record<string, PlatformCheck> = {
       )
     },
   },
+  grafana: {
+    title: "Grafana Cloud",
+    icon: "📈",
+    envKeys: [
+      "GRAFANA_OTLP_ENDPOINT",
+      "GRAFANA_OTLP_HEADERS",
+      "OTEL_SERVICE_NAME",
+    ],
+    requiredAny: [],
+    requiredAll: ["GRAFANA_OTLP_ENDPOINT", "GRAFANA_OTLP_HEADERS"],
+    probe: async () => {
+      const endpoint = readEnv("GRAFANA_OTLP_ENDPOINT")
+      const headers = readEnv("GRAFANA_OTLP_HEADERS")
+      if (!endpoint || !headers) {
+        throw new Error("Grafana OTLP endpoint or headers are not set")
+      }
+      return pingOtlp(endpoint, headers, "startup-check grafana")
+    },
+  },
+  newrelic: {
+    title: "New Relic",
+    icon: "🛰️",
+    envKeys: [
+      "NEW_RELIC_OTLP_ENDPOINT",
+      "NEW_RELIC_OTLP_HEADERS",
+      "NEW_RELIC_LICENSE_KEY",
+      "OTEL_SERVICE_NAME",
+    ],
+    requiredAny: ["NEW_RELIC_OTLP_HEADERS", "NEW_RELIC_LICENSE_KEY"],
+    requiredAll: ["NEW_RELIC_OTLP_ENDPOINT"],
+    probe: async () => {
+      const endpoint = readEnv("NEW_RELIC_OTLP_ENDPOINT")
+      const headers = readEnv("NEW_RELIC_OTLP_HEADERS")
+        ?? (readEnv("NEW_RELIC_LICENSE_KEY")
+          ? \`api-key=\${encodeURIComponent(readEnv("NEW_RELIC_LICENSE_KEY") ?? "")}\`
+          : undefined)
+      if (!endpoint || !headers) {
+        throw new Error("New Relic OTLP endpoint or ingest key is not set")
+      }
+      return pingOtlp(endpoint, headers, "startup-check newrelic")
+    },
+  },
 }
 
 /**
@@ -510,6 +645,44 @@ export async function register(): Promise<void> {
   return `${sourceFile.getFullText().trimEnd()}\n`
 }
 
+function insertOtelCall(sourceText: string, otelModule: string): string {
+  if (sourceText.includes("registerOTelFromEnv")) {
+    return sourceText
+  }
+
+  const project = new Project({
+    useInMemoryFileSystem: true,
+    compilerOptions: {
+      allowJs: true,
+      esModuleInterop: true,
+    },
+  })
+  const sourceFile = project.createSourceFile("instrumentation.ts", sourceText, { overwrite: true })
+  const call = `if (process.env.NEXT_RUNTIME === "nodejs") {
+    const { registerOTelFromEnv } = await import("${otelModule}")
+    registerOTelFromEnv()
+  }`
+
+  const registerFn = sourceFile.getFunctions().find((fn) => fn.getName() === "register")
+  if (registerFn) {
+    if (!registerFn.isAsync()) {
+      registerFn.setIsAsync(true)
+    }
+    const body = registerFn.getBody()
+    if (body && body.isKind(SyntaxKind.Block)) {
+      registerFn.insertStatements(0, call)
+      return `${sourceFile.getFullText().trimEnd()}\n`
+    }
+  }
+
+  sourceFile.addStatements(`
+export async function register(): Promise<void> {
+  ${call}
+}
+`)
+  return `${sourceFile.getFullText().trimEnd()}\n`
+}
+
 /**
  * Writes startup check modules and wires Next.js instrumentation.ts.
  */
@@ -544,13 +717,16 @@ export async function injectStartupChecks(
 
   const sentry = merged.includes("sentry")
     || existsSync(join(targetDir, "sentry.server.config.ts"))
+  const otel = merged.includes("grafana")
+    || merged.includes("newrelic")
+    || existsSync(join(targetDir, join(layout.libDir, "otel.ts")))
   const instrumentationFull = join(targetDir, layout.instrumentationFile)
 
   if (!existsSync(instrumentationFull)) {
     writeBoilerplate(
       targetDir,
       layout.instrumentationFile,
-      buildInstrumentationSource(layout, sentry),
+      buildInstrumentationSource(layout, sentry, otel),
       true,
     )
     logger.success("Injected Next.js startup connectivity checks")
@@ -558,7 +734,14 @@ export async function injectStartupChecks(
   }
 
   const current = readFileSync(instrumentationFull, "utf8")
-  if (current.includes("runStartupChecks")) {
+  let next = current
+  if (!next.includes("runStartupChecks")) {
+    next = insertStartupCall(next, layout.checksModule)
+  }
+  if (otel && !next.includes("registerOTelFromEnv")) {
+    next = insertOtelCall(next, layout.otelModule)
+  }
+  if (next === current) {
     logger.debug("Startup checks already registered in instrumentation.ts")
     return
   }
@@ -566,7 +749,7 @@ export async function injectStartupChecks(
   writeBoilerplate(
     targetDir,
     layout.instrumentationFile,
-    insertStartupCall(current, layout.checksModule),
+    next,
     true,
   )
   logger.success("Wired startup connectivity checks into instrumentation.ts")

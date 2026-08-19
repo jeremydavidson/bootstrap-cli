@@ -5,6 +5,8 @@ export const HARNESS_PLATFORM_IDS = [
   "brevo",
   "betterstack",
   "turso",
+  "grafana",
+  "newrelic",
 ] as const
 
 export type HarnessPlatformId = (typeof HARNESS_PLATFORM_IDS)[number]
@@ -26,6 +28,8 @@ const PLATFORMS = [
   { id: "brevo", label: "Brevo" },
   { id: "betterstack", label: "Better Stack" },
   { id: "turso", label: "Turso" },
+  { id: "grafana", label: "Grafana" },
+  { id: "newrelic", label: "New Relic" },
 ] as const
 
 /**
@@ -116,6 +120,16 @@ const PLATFORMS = [
     id: "turso",
     label: "Turso",
     proof: "LibSQL query round-trip",
+  },
+  {
+    id: "grafana",
+    label: "Grafana Cloud",
+    proof: "OpenTelemetry traces over OTLP/HTTP",
+  },
+  {
+    id: "newrelic",
+    label: "New Relic",
+    proof: "OpenTelemetry traces over OTLP/HTTP",
   },
 ] as const
 
@@ -252,6 +266,32 @@ const PLATFORMS = {
       "The proof button returns SELECT 1 succeeded with a row value of 1.",
       "The database named in TURSO_DATABASE_URL appears in the Turso dashboard.",
       "If env vars are missing, the banner lists TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.",
+    ],
+  },
+  grafana: {
+    eyebrow: "Observability",
+    title: "Grafana Cloud",
+    summary:
+      "Send a synthetic OTLP/HTTP JSON span to Grafana Cloud. The app SDK uses @vercel/otel with http/protobuf; this page uses fetch only.",
+    dashboardHref: "https://grafana.com",
+    dashboardLabel: "Open Grafana Cloud",
+    lookFor: [
+      "A span named Synthetic Grafana Cloud proof in Explore / Tempo for this service.name.",
+      "Resource attribute service.name matching OTEL_SERVICE_NAME.",
+      "If env vars are missing, the banner lists GRAFANA_OTLP_ENDPOINT and GRAFANA_OTLP_HEADERS.",
+    ],
+  },
+  newrelic: {
+    eyebrow: "Observability",
+    title: "New Relic",
+    summary:
+      "Send a synthetic OTLP/HTTP JSON span to New Relic. The app SDK uses @vercel/otel; this page uses fetch only.",
+    dashboardHref: "https://one.newrelic.com",
+    dashboardLabel: "Open New Relic",
+    lookFor: [
+      "A span named Synthetic New Relic proof under APM / Distributed tracing for this service.",
+      "The ingest license key is sent as the api-key OTLP header, never as NEXT_PUBLIC_*.",
+      "If env vars are missing, the banner lists NEW_RELIC_OTLP_ENDPOINT and NEW_RELIC_OTLP_HEADERS.",
     ],
   },
 } as const
@@ -606,6 +646,28 @@ function PlatformActions({
     )
   }
 
+  if (platform === "grafana") {
+    return (
+      <ProofButton
+        label="Send OTLP trace"
+        hint="Posts a JSON OTLP span to GRAFANA_OTLP_ENDPOINT from the Route Handler."
+        disabled={!configured}
+        onRun={() => postProof("grafana", "send-trace")}
+      />
+    )
+  }
+
+  if (platform === "newrelic") {
+    return (
+      <ProofButton
+        label="Send OTLP trace"
+        hint="Posts a JSON OTLP span to NEW_RELIC_OTLP_ENDPOINT from the Route Handler."
+        disabled={!configured}
+        onRun={() => postProof("newrelic", "send-trace")}
+      />
+    )
+  }
+
   return (
     <ProofButton
       label="Run SELECT 1"
@@ -650,7 +712,7 @@ export default function PlatformLabPage() {
           Unknown platform
         </h1>
         <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
-          Use the header to open Sentry, PostHog, Resend, Brevo, Better Stack, or Turso.
+          Use the header to open Sentry, PostHog, Resend, Brevo, Better Stack, Turso, Grafana, or New Relic.
         </p>
       </div>
     )
@@ -788,6 +850,64 @@ function tursoHttpUrl(databaseUrl: string): string {
   return databaseUrl.replace(/\\/$/, "")
 }
 
+function parseOtlpHeaders(raw: string): Record<string, string> {
+  const headers: Record<string, string> = {}
+  for (const part of raw.split(",")) {
+    const index = part.indexOf("=")
+    if (index <= 0) {
+      continue
+    }
+    const key = part.slice(0, index).trim()
+    const value = decodeURIComponent(part.slice(index + 1).trim())
+    if (key.length > 0) {
+      headers[key] = value
+    }
+  }
+  return headers
+}
+
+function otlpTracesUrl(endpoint: string): string {
+  const trimmed = endpoint.replace(/\\/$/, "")
+  if (trimmed.endsWith("/v1/traces")) {
+    return trimmed
+  }
+  return trimmed + "/v1/traces"
+}
+
+function randomHex(byteLength: number): string {
+  const bytes = new Uint8Array(byteLength)
+  crypto.getRandomValues(bytes)
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
+}
+
+function otlpJsonTrace(name: string, serviceName: string): string {
+  const startNs = String(BigInt(Date.now()) * 1_000_000n)
+  const endNs = String(BigInt(Date.now()) * 1_000_000n + 1_000_000n)
+  return JSON.stringify({
+    resourceSpans: [{
+      resource: {
+        attributes: [
+          { key: "service.name", value: { stringValue: serviceName } },
+        ],
+      },
+      scopeSpans: [{
+        scope: { name: "platform-lab" },
+        spans: [{
+          traceId: randomHex(16),
+          spanId: randomHex(8),
+          name,
+          kind: 1,
+          startTimeUnixNano: startNs,
+          endTimeUnixNano: endNs,
+          attributes: [
+            { key: "proof", value: { stringValue: "platform-lab" } },
+          ],
+        }],
+      }],
+    }],
+  })
+}
+
 function buildSentryEnvelope(dsn: string, message: string, surface: string): string {
   const eventId = crypto.randomUUID().replace(/-/g, "")
   const header = JSON.stringify({
@@ -849,6 +969,16 @@ function platformStatus(): Record<string, PlatformStatus> {
       id: "turso",
       requiredAny: [],
       requiredAll: ["TURSO_DATABASE_URL", "TURSO_AUTH_TOKEN"],
+    },
+    {
+      id: "grafana",
+      requiredAny: [],
+      requiredAll: ["GRAFANA_OTLP_ENDPOINT", "GRAFANA_OTLP_HEADERS"],
+    },
+    {
+      id: "newrelic",
+      requiredAny: ["NEW_RELIC_OTLP_HEADERS", "NEW_RELIC_LICENSE_KEY"],
+      requiredAll: ["NEW_RELIC_OTLP_ENDPOINT"],
     },
   ]
 
@@ -1057,6 +1187,76 @@ async function handleTurso(): Promise<Response> {
   return Response.json({ ok: true, detail: "SELECT 1 succeeded" })
 }
 
+async function handleOtlp(
+  platform: "grafana" | "newrelic",
+  endpoint: string,
+  headersRaw: string,
+  missing: string[],
+  spanName: string,
+): Promise<Response> {
+  if (missing.length > 0) {
+    return jsonError("Not configured: " + missing.join(", ") + " is not set", 412, { missing })
+  }
+  const serviceName = readEnv("OTEL_SERVICE_NAME") || "next-app"
+  const result = await postJson(otlpTracesUrl(endpoint), {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      ...parseOtlpHeaders(headersRaw),
+    },
+    body: otlpJsonTrace(spanName, serviceName),
+  })
+  if (!result.ok) {
+    return jsonError(
+      platform === "grafana"
+        ? result.text.slice(0, 280) || "Grafana OTLP ingest failed"
+        : result.text.slice(0, 280) || "New Relic OTLP ingest failed",
+      502,
+    )
+  }
+  return Response.json({
+    ok: true,
+    detail: platform === "grafana"
+      ? "Queued OTLP span to Grafana Cloud"
+      : "Queued OTLP span to New Relic",
+  })
+}
+
+async function handleGrafana(): Promise<Response> {
+  const endpoint = readEnv("GRAFANA_OTLP_ENDPOINT")
+  const headersRaw = readEnv("GRAFANA_OTLP_HEADERS")
+  const missing = [
+    !endpoint ? "GRAFANA_OTLP_ENDPOINT" : "",
+    !headersRaw ? "GRAFANA_OTLP_HEADERS" : "",
+  ].filter(Boolean)
+  return handleOtlp(
+    "grafana",
+    endpoint,
+    headersRaw,
+    missing,
+    "Synthetic Grafana Cloud proof",
+  )
+}
+
+async function handleNewRelic(): Promise<Response> {
+  const endpoint = readEnv("NEW_RELIC_OTLP_ENDPOINT")
+  const headersRaw = readEnv("NEW_RELIC_OTLP_HEADERS")
+    || (readEnv("NEW_RELIC_LICENSE_KEY")
+      ? "api-key=" + encodeURIComponent(readEnv("NEW_RELIC_LICENSE_KEY"))
+      : "")
+  const missing = [
+    !endpoint ? "NEW_RELIC_OTLP_ENDPOINT" : "",
+    !headersRaw ? "NEW_RELIC_OTLP_HEADERS" : "",
+  ].filter(Boolean)
+  return handleOtlp(
+    "newrelic",
+    endpoint,
+    headersRaw,
+    missing,
+    "Synthetic New Relic proof",
+  )
+}
+
 /**
  * Returns configured/missing env keys for every platform. Never returns secret values.
  */
@@ -1097,6 +1297,12 @@ export async function POST(request: Request): Promise<Response> {
     }
     if (platform === "turso") {
       return await handleTurso()
+    }
+    if (platform === "grafana") {
+      return await handleGrafana()
+    }
+    if (platform === "newrelic") {
+      return await handleNewRelic()
     }
     return jsonError("Unknown platform", 400)
   } catch (error) {

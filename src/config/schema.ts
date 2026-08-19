@@ -18,6 +18,8 @@ export const ServiceIdSchema = z.enum([
   "brevo",
   "betterstack",
   "turso",
+  "grafana",
+  "newrelic",
 ])
 
 export type ServiceId = z.infer<typeof ServiceIdSchema>
@@ -77,6 +79,23 @@ export const TursoServiceConfigSchema = z.object({
   location: z.string().min(1).default("aws-us-east-1"),
 })
 
+export const GrafanaServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("existing"),
+  orgSlug: z.string().min(1),
+  stackSlug: z.string().min(1),
+  serviceName: z.string().min(1).default("next-app"),
+  region: z.string().min(1).default("us"),
+})
+
+export const NewRelicServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("existing"),
+  accountId: z.coerce.number().int().positive(),
+  region: z.enum(["us", "eu", "jp"]).default("us"),
+  serviceName: z.string().min(1).default("next-app"),
+})
+
 export const MasterTokensSchema = z.object({
   sentry: z.string().min(1).optional(),
   posthog: z.string().min(1).optional(),
@@ -84,6 +103,8 @@ export const MasterTokensSchema = z.object({
   brevo: z.string().min(1).optional(),
   betterstack: z.string().min(1).optional(),
   turso: z.string().min(1).optional(),
+  grafana: z.string().min(1).optional(),
+  newrelic: z.string().min(1).optional(),
 })
 
 export type MasterTokens = z.infer<typeof MasterTokensSchema>
@@ -95,6 +116,8 @@ export const ServicesConfigSchema = z.object({
   brevo: BrevoServiceConfigSchema.optional(),
   betterstack: BetterStackServiceConfigSchema.optional(),
   turso: TursoServiceConfigSchema.optional(),
+  grafana: GrafanaServiceConfigSchema.optional(),
+  newrelic: NewRelicServiceConfigSchema.optional(),
 })
 
 export type ServicesConfig = z.infer<typeof ServicesConfigSchema>

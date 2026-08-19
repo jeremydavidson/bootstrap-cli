@@ -30,6 +30,9 @@ describe("test harness sources", () => {
     expect(combined).toContain("v2/pipeline")
     expect(combined).toContain("x-sentry-envelope")
     expect(combined).toContain("/i/v0/e/")
+    expect(combined).toContain("/v1/traces")
+    expect(combined).toContain("GRAFANA_OTLP_ENDPOINT")
+    expect(combined).toContain("NEW_RELIC_OTLP_ENDPOINT")
     expect(combined).not.toMatch(HARNESS_FORBIDDEN_IMPORT_RE)
     expect(buildTestHarnessLayoutSource()).toContain("next/link")
     expect(buildTestHarnessIndexSource()).toContain("/platform-lab/")
@@ -64,6 +67,8 @@ describe("injectTestHarness", () => {
     )
     expect(page).toContain("turso")
     expect(page).toContain("resend")
+    expect(page).toContain("grafana")
+    expect(page).toContain("newrelic")
     expect(
       readFileSync(join(dir, "src/app/api/platform-lab/route.ts"), "utf8"),
     ).toContain("api.resend.com")

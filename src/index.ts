@@ -39,6 +39,8 @@ const TOKEN_HINTS: Partial<Record<ServiceId, string>> = {
   brevo: "Brevo API key (xkeysib-…) from SMTP & API → API keys",
   betterstack: "Better Stack Global API token (Uptime + Telemetry + Errors)",
   turso: "Turso API token",
+  grafana: "Grafana.com Cloud API token (stacks:read, accesspolicies:write)",
+  newrelic: "User API key to create an ingest key, or an ingest license key in existing mode",
 }
 
 async function promptInteractiveConfig(

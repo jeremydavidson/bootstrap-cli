@@ -44,6 +44,9 @@ describe("startup checks helpers", () => {
     expect(source).toContain("api.brevo.com/v3/account")
     expect(source).toContain("us.i.posthog.com")
     expect(source).toContain("v2/pipeline")
+    expect(source).toContain("/v1/traces")
+    expect(source).toContain("GRAFANA_OTLP_ENDPOINT")
+    expect(source).toContain("NEW_RELIC_OTLP_ENDPOINT")
     expect(source).toContain("🚀")
     expect(source).toContain("🔐")
   })
@@ -53,6 +56,7 @@ describe("startup checks helpers", () => {
       libDir: "lib",
       instrumentationFile: "instrumentation.ts",
       checksModule: "./lib/startup-checks",
+      otelModule: "./lib/otel",
       sentryServerModule: "./sentry.server.config",
       sentryEdgeModule: "./sentry.edge.config",
     }
@@ -61,10 +65,16 @@ describe("startup checks helpers", () => {
     expect(withSentry).toContain("./sentry.server.config")
     expect(withSentry).toContain("./lib/startup-checks")
     expect(withSentry).toContain("onRequestError")
+    expect(withSentry).not.toContain("registerOTelFromEnv")
 
     const withoutSentry = buildInstrumentationSource(layout, false)
     expect(withoutSentry).not.toContain("@sentry/nextjs")
     expect(withoutSentry).toContain("runStartupChecks")
+
+    const withOtel = buildInstrumentationSource(layout, true, true)
+    expect(withOtel).toContain("registerOTelFromEnv")
+    expect(withOtel).toContain("./lib/otel")
+    expect(withOtel).toContain("@sentry/nextjs")
   })
 })
 
@@ -122,6 +132,36 @@ describe("injectStartupChecks", () => {
     expect(text).toContain("existing hook")
     expect(text).toContain("runStartupChecks")
     expect(text).toContain("./lib/startup-checks")
+  })
+
+  it("registers OpenTelemetry on Node.js when Grafana is selected", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "startup-otel-"))
+    mkdirSync(join(dir, "app"), { recursive: true })
+    await injectStartupChecks(dir, ["grafana", "newrelic"])
+    const instrumentation = readFileSync(join(dir, "instrumentation.ts"), "utf8")
+    expect(instrumentation).toContain("registerOTelFromEnv")
+    expect(instrumentation).toContain("./lib/otel")
+    expect(parseStartupPlatformsSource(
+      readFileSync(join(dir, "lib/startup-platforms.ts"), "utf8"),
+    )).toEqual(["grafana", "newrelic"])
+  })
+
+  it("patches OpenTelemetry into an existing startup hook", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "startup-otel-patch-"))
+    mkdirSync(join(dir, "app"), { recursive: true })
+    writeFileSync(
+      join(dir, "instrumentation.ts"),
+      `export async function register(): Promise<void> {
+  const { runStartupChecks } = await import("./lib/startup-checks")
+  await runStartupChecks()
+}
+`,
+      "utf8",
+    )
+    await injectStartupChecks(dir, ["grafana"])
+    const text = readFileSync(join(dir, "instrumentation.ts"), "utf8")
+    expect(text).toContain("runStartupChecks")
+    expect(text).toContain("registerOTelFromEnv")
   })
 
   it("does not write files when no platforms were requested", async () => {

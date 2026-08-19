@@ -35,7 +35,9 @@ vi.mock("../src/engine/installer.js", async (importOriginal) => {
 
 import { BetterStackAdapter } from "../src/adapters/betterstack.adapter.js"
 import { extractBrevoDnsRecords } from "../src/adapters/brevo.adapter.js"
+import { GrafanaAdapter } from "../src/adapters/grafana.adapter.js"
 import { listAdapters } from "../src/adapters/index.js"
+import { NewRelicAdapter } from "../src/adapters/newrelic.adapter.js"
 import { PostHogAdapter } from "../src/adapters/posthog.adapter.js"
 import { ResendAdapter } from "../src/adapters/resend.adapter.js"
 import { SentryAdapter } from "../src/adapters/sentry.adapter.js"
@@ -67,11 +69,13 @@ afterEach(() => {
 })
 
 describe("adapter registry", () => {
-  it("lists all five service adapters", () => {
+  it("lists every registered service adapter", () => {
     const adapters = listAdapters()
     expect(adapters.map((a) => a.id).sort()).toEqual([
       "betterstack",
       "brevo",
+      "grafana",
+      "newrelic",
       "posthog",
       "resend",
       "sentry",
@@ -1070,6 +1074,343 @@ describe("Turso validate inject walkthrough", () => {
 
     const walkthrough = await adapter.getWalkthroughData(secrets, config)
     expect(walkthrough.resourceName).toBe("my-app-db")
+  })
+})
+
+function jsonFetchResponse(status: number, body: unknown): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    text: async () => typeof body === "string" ? body : JSON.stringify(body),
+  } as Response
+}
+
+describe("Grafana Cloud OpenTelemetry adapter", () => {
+  const config = {
+    enabled: true,
+    mode: "existing" as const,
+    orgSlug: "acme",
+    stackSlug: "web",
+    serviceName: "next-app",
+    region: "us",
+  }
+
+  it("provisions OTLP credentials from an existing stack", async () => {
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = String(input)
+      if (url.includes("/orgs/acme/instances")) {
+        return jsonFetchResponse(200, {
+          items: [{
+            id: 7303,
+            slug: "web",
+            url: "https://web.grafana.net",
+            orgSlug: "acme",
+            regionSlug: "us",
+            hmInstancePromId: 715391,
+          }],
+        })
+      }
+      if (url.includes("/instances/web/connections")) {
+        return jsonFetchResponse(200, {
+          otlpHttpUrl: "https://otlp-gateway-prod-us-east-0.grafana.net",
+        })
+      }
+      if (url.includes("/accesspolicies")) {
+        return jsonFetchResponse(200, { id: "policy-1", name: "bootstrap-next-app" })
+      }
+      if (url.includes("/tokens")) {
+        return jsonFetchResponse(200, { token: "glc_test_token" })
+      }
+      throw new Error(`Unexpected Grafana URL ${url}`)
+    }) as unknown as typeof fetch
+
+    const secrets = await new GrafanaAdapter().provision(config, "cloud-token")
+    expect(secrets.otlpEndpoint).toBe(
+      "https://otlp-gateway-prod-us-east-0.grafana.net/otlp",
+    )
+    expect(secrets.instanceId).toBe("715391")
+    expect(secrets.otlpHeaders).toContain("Authorization=")
+    expect(secrets.stackUrl).toBe("https://web.grafana.net")
+  })
+
+  it("reuses an access policy when create returns 409", async () => {
+    globalThis.fetch = vi.fn(async (input, init) => {
+      const url = String(input)
+      const method = (init as RequestInit | undefined)?.method ?? "GET"
+      if (url.includes("/orgs/acme/instances")) {
+        return jsonFetchResponse(200, {
+          items: [{
+            id: 7303,
+            slug: "web",
+            url: "https://web.grafana.net",
+            orgSlug: "acme",
+            regionSlug: "us",
+            hmInstancePromId: 715391,
+          }],
+        })
+      }
+      if (url.includes("/connections")) {
+        return jsonFetchResponse(200, {
+          otlpHttpUrl: "https://otlp-gateway-prod-us-east-0.grafana.net/otlp",
+        })
+      }
+      if (url.includes("/accesspolicies") && method === "POST") {
+        return jsonFetchResponse(409, { message: "conflict" })
+      }
+      if (url.includes("/accesspolicies")) {
+        return jsonFetchResponse(200, {
+          items: [{ id: "policy-existing", name: "bootstrap-next-app" }],
+        })
+      }
+      if (url.includes("/tokens")) {
+        return jsonFetchResponse(200, { token: "glc_reused" })
+      }
+      throw new Error(`Unexpected Grafana URL ${url}`)
+    }) as unknown as typeof fetch
+
+    const secrets = await new GrafanaAdapter().provision(config, "cloud-token")
+    expect(secrets.otlpHeaders.startsWith("Authorization=")).toBe(true)
+  })
+
+  it("validates via OTLP JSON and writes the shared otel module", async () => {
+    globalThis.fetch = vi.fn(async () => jsonFetchResponse(200, "")) as unknown as typeof fetch
+    const adapter = new GrafanaAdapter()
+    const secrets = {
+      orgSlug: "acme",
+      stackSlug: "web",
+      stackId: "7303",
+      stackUrl: "https://web.grafana.net",
+      regionSlug: "us",
+      instanceId: "715391",
+      otlpEndpoint: "https://otlp-gateway-prod-us-east-0.grafana.net/otlp",
+      otlpHeaders: "Authorization=Basic%20abc",
+      serviceName: "next-app",
+    }
+
+    const validation = await adapter.validate(secrets, config)
+    expect(validation.success).toBe(true)
+    expect(String(vi.mocked(globalThis.fetch).mock.calls[0]?.[0])).toContain("/v1/traces")
+
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-grafana-"))
+    mkdirSync(join(dir, "app"), { recursive: true })
+    await adapter.injectCode(dir, secrets, config)
+    const otel = readFileSync(join(dir, "lib/otel.ts"), "utf8")
+    expect(otel).toContain("registerOTelFromEnv")
+    expect(otel).toContain("@vercel/otel")
+    const envFile = readFileSync(join(dir, ".env.local"), "utf8")
+    expect(envFile).toContain("GRAFANA_OTLP_ENDPOINT=")
+    expect(envFile).toContain("OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf")
+
+    const walkthrough = await adapter.getWalkthroughData(secrets, config)
+    expect(walkthrough.dashboardUrl).toContain("/explore")
+  })
+
+  it("creates a stack when mode is create", async () => {
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = String(input)
+      if (url === "https://grafana.com/api/instances") {
+        return jsonFetchResponse(200, {
+          id: 99,
+          slug: "web",
+          url: "https://web.grafana.net",
+          orgSlug: "acme",
+          regionSlug: "us",
+          hmInstancePromId: 1,
+        })
+      }
+      if (url.includes("/connections")) {
+        return jsonFetchResponse(200, {
+          otlpHttpUrl: "https://otlp-gateway.example.net",
+        })
+      }
+      if (url.includes("/accesspolicies")) {
+        return jsonFetchResponse(200, { id: "policy-1", name: "bootstrap-next-app" })
+      }
+      if (url.includes("/tokens")) {
+        return jsonFetchResponse(200, { token: "glc_created" })
+      }
+      throw new Error(`Unexpected Grafana URL ${url}`)
+    }) as unknown as typeof fetch
+
+    const secrets = await new GrafanaAdapter().provision(
+      { ...config, mode: "create" },
+      "cloud-token",
+    )
+    expect(secrets.stackId).toBe("99")
+  })
+
+  it("fails when the stack slug is missing", async () => {
+    globalThis.fetch = vi.fn(async () => jsonFetchResponse(200, {
+      items: [{ id: 1, slug: "other", hmInstancePromId: 2 }],
+    })) as unknown as typeof fetch
+
+    await expect(new GrafanaAdapter().provision(config, "cloud-token"))
+      .rejects.toThrow(/was not found/)
+  })
+
+  it("returns a failed validation when OTLP ingest rejects the span", async () => {
+    globalThis.fetch = vi.fn(async () => jsonFetchResponse(401, "unauthorized")) as unknown as typeof fetch
+    const result = await new GrafanaAdapter().validate({
+      orgSlug: "acme",
+      stackSlug: "web",
+      stackId: "1",
+      stackUrl: "https://web.grafana.net",
+      regionSlug: "us",
+      instanceId: "1",
+      otlpEndpoint: "https://otlp.example/otlp",
+      otlpHeaders: "Authorization=Basic%20abc",
+      serviceName: "next-app",
+    }, config)
+    expect(result.success).toBe(false)
+    expect(result.details).toContain("401")
+  })
+
+  it("returns a failed validation when OTLP ingest throws", async () => {
+    globalThis.fetch = vi.fn(async () => {
+      throw new Error("network down")
+    }) as unknown as typeof fetch
+    const result = await new GrafanaAdapter().validate({
+      orgSlug: "acme",
+      stackSlug: "web",
+      stackId: "1",
+      stackUrl: "https://web.grafana.net",
+      regionSlug: "us",
+      instanceId: "1",
+      otlpEndpoint: "https://otlp.example/otlp",
+      otlpHeaders: "Authorization=Basic%20abc",
+      serviceName: "next-app",
+    }, config)
+    expect(result.success).toBe(false)
+    expect(result.details).toBe("network down")
+  })
+})
+
+describe("New Relic OpenTelemetry adapter", () => {
+  const config = {
+    enabled: true,
+    mode: "create" as const,
+    accountId: 123456,
+    region: "us" as const,
+    serviceName: "next-app",
+  }
+
+  it("creates an ingest license key through NerdGraph", async () => {
+    globalThis.fetch = vi.fn(async () => jsonFetchResponse(200, {
+      data: {
+        apiAccessCreateKeys: {
+          createdKeys: [{ id: "key-1", key: "NRAL_test", name: "bootstrap-cli-next-app" }],
+          errors: [],
+        },
+      },
+    })) as unknown as typeof fetch
+
+    const secrets = await new NewRelicAdapter().provision(config, "NRAK-user")
+    expect(secrets.licenseKey).toBe("NRAL_test")
+    expect(secrets.otlpEndpoint).toBe("https://otlp.nr-data.net")
+    expect(secrets.otlpHeaders).toContain("api-key=")
+  })
+
+  it("uses the master token as the ingest key in existing mode", async () => {
+    const secrets = await new NewRelicAdapter().provision(
+      { ...config, mode: "existing" },
+      "NRAL_existing",
+    )
+    expect(secrets.licenseKey).toBe("NRAL_existing")
+    expect(secrets.otlpEndpoint).toBe("https://otlp.nr-data.net")
+  })
+
+  it("validates via OTLP JSON and writes env vars", async () => {
+    globalThis.fetch = vi.fn(async () => jsonFetchResponse(200, "")) as unknown as typeof fetch
+    const adapter = new NewRelicAdapter()
+    const secrets = {
+      accountId: 123456,
+      region: "us" as const,
+      licenseKey: "NRAL_test",
+      otlpEndpoint: "https://otlp.nr-data.net",
+      otlpHeaders: "api-key=NRAL_test",
+      serviceName: "next-app",
+      ingestKeyId: "key-1",
+    }
+
+    const validation = await adapter.validate(secrets, config)
+    expect(validation.success).toBe(true)
+
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-newrelic-"))
+    mkdirSync(join(dir, "app"), { recursive: true })
+    await adapter.injectCode(dir, secrets, config)
+    expect(readFileSync(join(dir, "lib/otel.ts"), "utf8")).toContain("FanoutSpanExporter")
+    expect(readFileSync(join(dir, ".env.local"), "utf8")).toContain("NEW_RELIC_OTLP_ENDPOINT=")
+
+    const walkthrough = await adapter.getWalkthroughData(secrets, config)
+    expect(walkthrough.dashboardUrl).toContain("one.newrelic.com")
+  })
+
+  it("surfaces NerdGraph errors when creating an ingest key", async () => {
+    globalThis.fetch = vi.fn(async () => jsonFetchResponse(200, {
+      errors: [{ message: "access denied" }],
+    })) as unknown as typeof fetch
+
+    await expect(new NewRelicAdapter().provision(config, "NRAK-user"))
+      .rejects.toThrow(/access denied/)
+  })
+
+  it("surfaces nested ingest-key create errors", async () => {
+    globalThis.fetch = vi.fn(async () => jsonFetchResponse(200, {
+      data: {
+        apiAccessCreateKeys: {
+          createdKeys: [],
+          errors: [{ message: "quota exceeded" }],
+        },
+      },
+    })) as unknown as typeof fetch
+
+    await expect(new NewRelicAdapter().provision(config, "NRAK-user"))
+      .rejects.toThrow(/quota exceeded/)
+  })
+
+  it("fails when NerdGraph omits the ingest key value", async () => {
+    globalThis.fetch = vi.fn(async () => jsonFetchResponse(200, {
+      data: {
+        apiAccessCreateKeys: {
+          createdKeys: [{ id: "key-1", name: "bootstrap" }],
+        },
+      },
+    })) as unknown as typeof fetch
+
+    await expect(new NewRelicAdapter().provision(config, "NRAK-user"))
+      .rejects.toThrow(/did not return an ingest license key/)
+  })
+
+  it("fails validation when New Relic OTLP returns an error", async () => {
+    globalThis.fetch = vi.fn(async () => jsonFetchResponse(403, "forbidden")) as unknown as typeof fetch
+    const result = await new NewRelicAdapter().validate({
+      accountId: 1,
+      region: "eu",
+      licenseKey: "NRAL",
+      otlpEndpoint: "https://otlp.eu01.nr-data.net",
+      otlpHeaders: "api-key=NRAL",
+      serviceName: "next-app",
+      ingestKeyId: "",
+    }, { ...config, region: "eu" })
+    expect(result.success).toBe(false)
+    expect(result.details).toContain("403")
+  })
+
+  it("fails validation when New Relic OTLP throws", async () => {
+    globalThis.fetch = vi.fn(async () => {
+      throw new Error("timeout")
+    }) as unknown as typeof fetch
+    const result = await new NewRelicAdapter().validate({
+      accountId: 1,
+      region: "jp",
+      licenseKey: "NRAL",
+      otlpEndpoint: "https://otlp.jp.nr-data.net",
+      otlpHeaders: "api-key=NRAL",
+      serviceName: "next-app",
+      ingestKeyId: "",
+    }, { ...config, region: "jp" })
+    expect(result.success).toBe(false)
+    expect(result.details).toBe("timeout")
   })
 })
 

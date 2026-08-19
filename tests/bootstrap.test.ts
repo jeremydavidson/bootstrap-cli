@@ -77,6 +77,35 @@ describe("BootstrapConfigSchema", () => {
     expect(config.options.injectTestHarness).toBe(false)
   })
 
+  it("parses Grafana Cloud and New Relic OpenTelemetry configs", () => {
+    const config = parseBootstrapConfig({
+      targetDir: "/tmp/app",
+      services: {
+        grafana: {
+          enabled: true,
+          mode: "existing",
+          orgSlug: "acme",
+          stackSlug: "web",
+          serviceName: "web",
+        },
+        newrelic: {
+          enabled: true,
+          mode: "existing",
+          accountId: "1234567",
+          region: "us",
+          serviceName: "web",
+        },
+      },
+      tokens: {
+        grafana: "glc_test",
+        newrelic: "NRAL_test",
+      },
+    })
+
+    expect(config.services.grafana?.stackSlug).toBe("web")
+    expect(config.services.newrelic?.accountId).toBe(1234567)
+  })
+
   it("accepts injectTestHarness in options", () => {
     const config = parseBootstrapConfig({
       targetDir: "/tmp/app",
