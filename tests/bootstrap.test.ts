@@ -74,6 +74,25 @@ describe("BootstrapConfigSchema", () => {
     expect(config.targetDir).toBe("/tmp/app")
     expect(config.services.sentry?.orgSlug).toBe("acme")
     expect(config.options.skipValidation).toBe(true)
+    expect(config.options.injectTestHarness).toBe(false)
+  })
+
+  it("accepts injectTestHarness in options", () => {
+    const config = parseBootstrapConfig({
+      targetDir: "/tmp/app",
+      services: {
+        sentry: {
+          enabled: true,
+          orgSlug: "acme",
+          projectName: "web",
+          platform: "javascript-nextjs",
+        },
+      },
+      options: {
+        injectTestHarness: true,
+      },
+    })
+    expect(config.options.injectTestHarness).toBe(true)
   })
 
   it("defaults Brevo DNS apply via Cloudflare to true", () => {
@@ -816,6 +835,30 @@ describe("runBootstrap dry-run pipeline", () => {
 
     expect(result.provisioned).toEqual(["sentry"])
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it("logs a dry-run platform test harness inject", async () => {
+    const info = vi.spyOn(console, "log").mockImplementation(() => undefined)
+    await runBootstrap({
+      targetDir: "/tmp",
+      services: {
+        sentry: {
+          enabled: true,
+          orgSlug: "acme",
+          projectName: "web",
+          platform: "javascript-nextjs",
+        },
+      },
+      tokens: { sentry: "sntrys_test" },
+      options: {
+        dryRun: true,
+        skipValidation: true,
+        walkthrough: false,
+        injectTestHarness: true,
+      },
+    })
+    const messages = info.mock.calls.map((call) => String(call[1] ?? call[0]))
+    expect(messages.some((message) => message.includes("platform test harness"))).toBe(true)
   })
 
   it("records a missing master token and continues to other services", async () => {

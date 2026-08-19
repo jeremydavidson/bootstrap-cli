@@ -50,6 +50,7 @@ import {
 import { detectPackageManager, installPackages } from "../src/engine/installer.js"
 import {
   buildSavedBootstrapConfig,
+  readExistingBootstrapConfig,
   runBootstrap,
   saveBootstrapConfig,
   saveBootstrapSecrets,
@@ -1295,6 +1296,13 @@ describe("runner persistence and full pipeline", () => {
     expect(saved.tokens?.sentry).toBe("sntrys_new")
   })
 
+  it("returns undefined when an existing bootstrap config cannot be parsed", () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-bad-"))
+    const configPath = join(dir, "bootstrap.config.json")
+    writeFileSync(configPath, "{not-json", "utf8")
+    expect(readExistingBootstrapConfig(configPath)).toBeUndefined()
+  })
+
   it("provisions injects and validates with mocked APIs", async () => {
     const dir = mkdtempSync(join(tmpdir(), "bootstrap-full-"))
     writeFileSync(join(dir, "package.json"), JSON.stringify({ name: "app" }), "utf8")
@@ -1350,6 +1358,7 @@ describe("runner persistence and full pipeline", () => {
         dryRun: false,
         skipValidation: false,
         walkthrough: true,
+        injectTestHarness: true,
         packageManager: "npm",
       },
     })
@@ -1359,6 +1368,8 @@ describe("runner persistence and full pipeline", () => {
     expect(readFileSync(join(dir, "sentry.client.config.ts"), "utf8")).toContain("Sentry.init")
     expect(readFileSync(join(dir, "instrumentation.ts"), "utf8")).toContain("runStartupChecks")
     expect(readFileSync(join(dir, "lib/startup-platforms.ts"), "utf8")).toContain("\"sentry\"")
+    expect(readFileSync(join(dir, "app/platform-lab/page.tsx"), "utf8")).toContain("turso")
+    expect(readFileSync(join(dir, "app/api/platform-lab/route.ts"), "utf8")).toContain("api.resend.com")
   })
 
   it("continues provisioning after a vendor API failure", async () => {

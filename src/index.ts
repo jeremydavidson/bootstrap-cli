@@ -29,6 +29,7 @@ interface CliOptions {
   dryRun?: boolean
   skipValidation?: boolean
   walkthrough?: boolean
+  injectTestHarness?: boolean
 }
 
 const TOKEN_HINTS: Partial<Record<ServiceId, string>> = {
@@ -101,6 +102,13 @@ async function promptInteractiveConfig(
     options.walkthrough
     ?? await confirmPrompt("Run post-implementation live walkthrough?", true)
 
+  const injectTestHarness =
+    options.injectTestHarness
+    ?? await confirmPrompt(
+      "Add a self-contained platform test harness (proof pages, no extra npm deps)?",
+      true,
+    )
+
   return {
     targetDir: resolve(String(targetDirResult)),
     services: services as ServicesConfig,
@@ -109,6 +117,7 @@ async function promptInteractiveConfig(
       dryRun: Boolean(options.dryRun),
       skipValidation: Boolean(options.skipValidation),
       walkthrough,
+      injectTestHarness,
       packageManager: undefined,
     },
   }
@@ -169,6 +178,7 @@ function loadConfigFromFile(
       dryRun: options.dryRun ?? parsed.options.dryRun,
       skipValidation: options.skipValidation ?? parsed.options.skipValidation,
       walkthrough: options.walkthrough ?? parsed.options.walkthrough,
+      injectTestHarness: options.injectTestHarness ?? parsed.options.injectTestHarness,
     },
   }
 }
@@ -236,6 +246,10 @@ export async function main(argv = process.argv): Promise<void> {
     .option("--dry-run", "Skip provisioning, installs, and mutations")
     .option("--skip-validation", "Skip post-provision validation")
     .option("--walkthrough", "Show live post-implementation walkthrough")
+    .option(
+      "--inject-test-harness",
+      "Inject self-contained platform test harness pages (no extra npm deps)",
+    )
     .action(async (opts: CliOptions) => {
       try {
         const nonInteractive = Boolean(opts.nonInteractive || opts.config)

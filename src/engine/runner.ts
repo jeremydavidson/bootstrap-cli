@@ -17,6 +17,7 @@ import { logger } from "../ui/logger.js"
 import { renderWalkthrough } from "../ui/walkthrough.js"
 import { installPackages } from "./installer.js"
 import { injectStartupChecks } from "./startup-checks.js"
+import { injectTestHarness } from "./test-harness.js"
 
 export type IntegrationStage =
   | "provision"
@@ -173,6 +174,18 @@ export async function runBootstrap(
         logger.warn(
           `Startup checks inject failed: ${errorMessage(error)}`,
         )
+      }
+    }
+  }
+
+  if (config.options.injectTestHarness) {
+    if (dryRun) {
+      logger.info("[dry-run] Would inject platform test harness")
+    } else {
+      try {
+        await injectTestHarness(targetDir)
+      } catch (error) {
+        logger.warn(`Test harness inject failed: ${errorMessage(error)}`)
       }
     }
   }
