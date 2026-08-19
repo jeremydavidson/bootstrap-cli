@@ -94,6 +94,8 @@ describe("BootstrapConfigSchema", () => {
           accountId: "1234567",
           region: "us",
           serviceName: "web",
+          serviceNamespace: "default",
+          deploymentEnvironment: "production",
         },
       },
       tokens: {
@@ -103,7 +105,9 @@ describe("BootstrapConfigSchema", () => {
     })
 
     expect(config.services.grafana?.stackSlug).toBe("web")
+    expect(config.services.grafana?.exportLogs).toBe(true)
     expect(config.services.newrelic?.accountId).toBe(1234567)
+    expect(config.services.newrelic?.deploymentEnvironment).toBe("production")
   })
 
   it("accepts injectTestHarness in options", () => {

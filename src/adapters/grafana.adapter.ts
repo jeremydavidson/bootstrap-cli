@@ -1,8 +1,9 @@
 import { z } from "zod"
 
-import type {
-  ValidationResult,
-  WalkthroughData,
+import {
+  GrafanaServiceConfigSchema,
+  type ValidationResult,
+  type WalkthroughData,
 } from "../config/schema.js"
 import { upsertEnvVars } from "../engine/env.js"
 import { fetchJson, HttpError } from "../engine/http.js"
@@ -11,21 +12,15 @@ import {
   grafanaOtlpHeaders,
   injectOtelModule,
   OTEL_PACKAGES,
-  postOtlpJsonTrace,
+  postOtlpJsonSignals,
+  promptOtelSignals,
   sanitizeGrafanaResourceName,
   syncSharedOtlpEnv,
 } from "../engine/otel.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
-export const GrafanaAdapterConfigSchema = z.object({
-  enabled: z.boolean().default(true),
-  mode: z.enum(["create", "existing"]).default("existing"),
-  orgSlug: z.string().min(1),
-  stackSlug: z.string().min(1),
-  serviceName: z.string().min(1).default("next-app"),
-  region: z.string().min(1).default("us"),
-})
+export const GrafanaAdapterConfigSchema = GrafanaServiceConfigSchema
 
 export type GrafanaAdapterConfig = z.infer<typeof GrafanaAdapterConfigSchema>
 
@@ -226,7 +221,7 @@ async function createAccessPolicyToken(
 }
 
 export class GrafanaAdapter
-  implements ServiceAdapter<GrafanaAdapterConfig, GrafanaSecrets> {
+implements ServiceAdapter<GrafanaAdapterConfig, GrafanaSecrets> {
   readonly id = "grafana"
   readonly name = "Grafana Cloud"
   readonly category = "observability" as const
@@ -265,13 +260,12 @@ export class GrafanaAdapter
     if (typeof stackSlug !== "string") {
       throw new Error("Cancelled")
     }
-    const serviceName = await text({
-      message: "OpenTelemetry service.name",
-      initialValue: "next-app",
-    })
     const region = await text({
       message: "Stack region (used when creating a stack)",
       initialValue: "us",
+    })
+    const otel = await promptOtelSignals({
+      serviceNamespace: stackSlug,
     })
 
     return {
@@ -279,10 +273,8 @@ export class GrafanaAdapter
       mode: mode === "create" ? "create" : "existing",
       orgSlug,
       stackSlug,
-      serviceName: typeof serviceName === "string" && serviceName.length > 0
-        ? serviceName
-        : "next-app",
       region: typeof region === "string" && region.length > 0 ? region : "us",
+      ...otel,
     }
   }
 
@@ -350,35 +342,34 @@ export class GrafanaAdapter
       GRAFANA_ORG_SLUG: secrets.orgSlug,
     })
     injectOtelModule(targetDir)
-    syncSharedOtlpEnv(
-      targetDir,
-      config.serviceName,
-      `service.namespace=${secrets.stackSlug},deployment.environment=development`,
-    )
+    syncSharedOtlpEnv(targetDir, {
+      serviceName: config.serviceName,
+      serviceNamespace: config.serviceNamespace ?? secrets.stackSlug,
+      deploymentEnvironment: config.deploymentEnvironment ?? "development",
+      exportLogs: config.exportLogs !== false,
+      exportMetrics: config.exportMetrics !== false,
+      captureConsoleLogs: config.captureConsoleLogs !== false,
+    })
   }
 
   async validate(
     secrets: GrafanaSecrets,
-    _config: GrafanaAdapterConfig,
+    config: GrafanaAdapterConfig,
   ): Promise<ValidationResult> {
     try {
-      const result = await postOtlpJsonTrace({
+      return await postOtlpJsonSignals({
         endpoint: secrets.otlpEndpoint,
         headers: secrets.otlpHeaders,
         name: "bootstrap-cli grafana validate",
         serviceName: secrets.serviceName,
         proof: "grafana-validate",
+        extraResource: {
+          "service.namespace": config.serviceNamespace ?? secrets.stackSlug,
+          "deployment.environment": config.deploymentEnvironment ?? "development",
+        },
+        logs: config.exportLogs !== false,
+        metrics: config.exportMetrics !== false,
       })
-      if (!result.ok) {
-        return {
-          success: false,
-          details: `Grafana OTLP returned ${String(result.status)}: ${result.body.slice(0, 160)}`,
-        }
-      }
-      return {
-        success: true,
-        details: "Dispatched a synthetic OTLP span to Grafana Cloud",
-      }
     } catch (error) {
       return {
         success: false,
@@ -399,6 +390,7 @@ export class GrafanaAdapter
         serviceName: secrets.serviceName,
         instanceId: secrets.instanceId,
         region: secrets.regionSlug,
+        signals: "traces, logs, metrics",
       },
     }
   }

@@ -1,8 +1,9 @@
 import { z } from "zod"
 
-import type {
-  ValidationResult,
-  WalkthroughData,
+import {
+  NewRelicServiceConfigSchema,
+  type ValidationResult,
+  type WalkthroughData,
 } from "../config/schema.js"
 import { upsertEnvVars } from "../engine/env.js"
 import { fetchJson } from "../engine/http.js"
@@ -13,19 +14,14 @@ import {
   newRelicOtlpEndpoint,
   newRelicOtlpHeaders,
   OTEL_PACKAGES,
-  postOtlpJsonTrace,
+  postOtlpJsonSignals,
+  promptOtelSignals,
   syncSharedOtlpEnv,
 } from "../engine/otel.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
-export const NewRelicAdapterConfigSchema = z.object({
-  enabled: z.boolean().default(true),
-  mode: z.enum(["create", "existing"]).default("existing"),
-  accountId: z.coerce.number().int().positive(),
-  region: z.enum(["us", "eu", "jp"]).default("us"),
-  serviceName: z.string().min(1).default("next-app"),
-})
+export const NewRelicAdapterConfigSchema = NewRelicServiceConfigSchema
 
 export type NewRelicAdapterConfig = z.infer<typeof NewRelicAdapterConfigSchema>
 
@@ -125,7 +121,7 @@ async function createIngestLicenseKey(
 }
 
 export class NewRelicAdapter
-  implements ServiceAdapter<NewRelicAdapterConfig, NewRelicSecrets> {
+implements ServiceAdapter<NewRelicAdapterConfig, NewRelicSecrets> {
   readonly id = "newrelic"
   readonly name = "New Relic"
   readonly category = "observability" as const
@@ -175,9 +171,8 @@ export class NewRelicAdapter
     if (typeof region !== "string") {
       throw new Error("Cancelled")
     }
-    const serviceName = await text({
-      message: "OpenTelemetry service.name",
-      initialValue: "next-app",
+    const otel = await promptOtelSignals({
+      serviceNamespace: "default",
     })
 
     return {
@@ -185,9 +180,7 @@ export class NewRelicAdapter
       mode: mode === "create" ? "create" : "existing",
       accountId: Number(accountId),
       region: region === "eu" || region === "jp" ? region : "us",
-      serviceName: typeof serviceName === "string" && serviceName.length > 0
-        ? serviceName
-        : "next-app",
+      ...otel,
     }
   }
 
@@ -232,35 +225,34 @@ export class NewRelicAdapter
       NEW_RELIC_APP_NAME: config.serviceName,
     })
     injectOtelModule(targetDir)
-    syncSharedOtlpEnv(
-      targetDir,
-      config.serviceName,
-      "service.namespace=newrelic,deployment.environment=development",
-    )
+    syncSharedOtlpEnv(targetDir, {
+      serviceName: config.serviceName,
+      serviceNamespace: config.serviceNamespace ?? "default",
+      deploymentEnvironment: config.deploymentEnvironment ?? "development",
+      exportLogs: config.exportLogs !== false,
+      exportMetrics: config.exportMetrics !== false,
+      captureConsoleLogs: config.captureConsoleLogs !== false,
+    })
   }
 
   async validate(
     secrets: NewRelicSecrets,
-    _config: NewRelicAdapterConfig,
+    config: NewRelicAdapterConfig,
   ): Promise<ValidationResult> {
     try {
-      const result = await postOtlpJsonTrace({
+      return await postOtlpJsonSignals({
         endpoint: secrets.otlpEndpoint,
         headers: secrets.otlpHeaders,
         name: "bootstrap-cli newrelic validate",
         serviceName: secrets.serviceName,
         proof: "newrelic-validate",
+        extraResource: {
+          "service.namespace": config.serviceNamespace ?? "default",
+          "deployment.environment": config.deploymentEnvironment ?? "development",
+        },
+        logs: config.exportLogs !== false,
+        metrics: config.exportMetrics !== false,
       })
-      if (!result.ok) {
-        return {
-          success: false,
-          details: `New Relic OTLP returned ${String(result.status)}: ${result.body.slice(0, 160)}`,
-        }
-      }
-      return {
-        success: true,
-        details: "Dispatched a synthetic OTLP span to New Relic",
-      }
     } catch (error) {
       return {
         success: false,
@@ -281,6 +273,7 @@ export class NewRelicAdapter
         serviceName: secrets.serviceName,
         region: secrets.region,
         accountId: secrets.accountId,
+        signals: "traces, logs, metrics",
       },
     }
   }

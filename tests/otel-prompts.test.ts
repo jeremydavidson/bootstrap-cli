@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest"
 
 vi.mock("@clack/prompts", () => ({
+  confirm: vi.fn(),
   select: vi.fn(),
   text: vi.fn(),
 }))
@@ -9,20 +10,42 @@ import * as prompts from "@clack/prompts"
 
 import { GrafanaAdapter } from "../src/adapters/grafana.adapter.js"
 import { NewRelicAdapter } from "../src/adapters/newrelic.adapter.js"
+import { promptOtelSignals } from "../src/engine/otel.js"
+
+function mockOtelSignalPrompts(options?: {
+  serviceName?: string
+  serviceNamespace?: string
+  environment?: string
+  logs?: boolean
+  metrics?: boolean
+  captureConsole?: boolean
+}): void {
+  vi.mocked(prompts.text)
+    .mockResolvedValueOnce(options?.serviceName ?? "next-app")
+    .mockResolvedValueOnce(options?.serviceNamespace ?? "web")
+  vi.mocked(prompts.select).mockResolvedValueOnce(options?.environment ?? "development")
+  vi.mocked(prompts.confirm)
+    .mockResolvedValueOnce(options?.logs ?? true)
+    .mockResolvedValueOnce(options?.metrics ?? true)
+  if ((options?.logs ?? true) === true) {
+    vi.mocked(prompts.confirm).mockResolvedValueOnce(options?.captureConsole ?? true)
+  }
+}
 
 describe("OpenTelemetry adapter prompts", () => {
   beforeEach(() => {
     vi.mocked(prompts.select).mockReset()
     vi.mocked(prompts.text).mockReset()
+    vi.mocked(prompts.confirm).mockReset()
   })
 
-  it("collects Grafana Cloud stack options", async () => {
-    vi.mocked(prompts.select).mockResolvedValue("existing")
+  it("collects Grafana Cloud stack options plus OTel signals", async () => {
+    vi.mocked(prompts.select).mockResolvedValueOnce("existing")
     vi.mocked(prompts.text)
       .mockResolvedValueOnce("acme")
       .mockResolvedValueOnce("web")
-      .mockResolvedValueOnce("next-app")
       .mockResolvedValueOnce("us")
+    mockOtelSignalPrompts({ serviceName: "next-app", serviceNamespace: "web" })
 
     const config = await new GrafanaAdapter().promptOptions()
     expect(config).toEqual({
@@ -30,32 +53,41 @@ describe("OpenTelemetry adapter prompts", () => {
       mode: "existing",
       orgSlug: "acme",
       stackSlug: "web",
-      serviceName: "next-app",
       region: "us",
+      serviceName: "next-app",
+      serviceNamespace: "web",
+      deploymentEnvironment: "development",
+      exportLogs: true,
+      exportMetrics: true,
+      captureConsoleLogs: true,
     })
   })
 
-  it("defaults Grafana service name and region when left blank", async () => {
-    vi.mocked(prompts.select).mockResolvedValue("create")
+  it("defaults Grafana service name, namespace, and region when left blank", async () => {
+    vi.mocked(prompts.select).mockResolvedValueOnce("create")
     vi.mocked(prompts.text)
       .mockResolvedValueOnce("acme")
       .mockResolvedValueOnce("web")
       .mockResolvedValueOnce("")
-      .mockResolvedValueOnce("")
+    mockOtelSignalPrompts({ serviceName: "", serviceNamespace: "" })
 
     const config = await new GrafanaAdapter().promptOptions()
     expect(config.mode).toBe("create")
     expect(config.serviceName).toBe("next-app")
+    expect(config.serviceNamespace).toBe("next-app")
     expect(config.region).toBe("us")
   })
 
-  it("collects New Relic account and region options", async () => {
+  it("collects New Relic account and region options plus OTel signals", async () => {
     vi.mocked(prompts.select)
       .mockResolvedValueOnce("existing")
       .mockResolvedValueOnce("eu")
-    vi.mocked(prompts.text)
-      .mockResolvedValueOnce("123456")
-      .mockResolvedValueOnce("web")
+    vi.mocked(prompts.text).mockResolvedValueOnce("123456")
+    mockOtelSignalPrompts({
+      serviceName: "web",
+      serviceNamespace: "default",
+      environment: "production",
+    })
 
     const config = await new NewRelicAdapter().promptOptions()
     expect(config).toEqual({
@@ -64,6 +96,11 @@ describe("OpenTelemetry adapter prompts", () => {
       accountId: 123456,
       region: "eu",
       serviceName: "web",
+      serviceNamespace: "default",
+      deploymentEnvironment: "production",
+      exportLogs: true,
+      exportMetrics: true,
+      captureConsoleLogs: true,
     })
   })
 
@@ -71,14 +108,30 @@ describe("OpenTelemetry adapter prompts", () => {
     vi.mocked(prompts.select)
       .mockResolvedValueOnce("create")
       .mockResolvedValueOnce("us")
-    vi.mocked(prompts.text)
-      .mockResolvedValueOnce("99")
-      .mockResolvedValueOnce("")
+    vi.mocked(prompts.text).mockResolvedValueOnce("99")
+    mockOtelSignalPrompts({ serviceName: "", serviceNamespace: "" })
 
     const config = await new NewRelicAdapter().promptOptions()
     expect(config.mode).toBe("create")
     expect(config.region).toBe("us")
     expect(config.serviceName).toBe("next-app")
+  })
+
+  it("skips console capture when OTLP logs are disabled", async () => {
+    const result = await (async () => {
+      vi.mocked(prompts.text)
+        .mockResolvedValueOnce("api")
+        .mockResolvedValueOnce("payments")
+      vi.mocked(prompts.select).mockResolvedValueOnce("preview")
+      vi.mocked(prompts.confirm)
+        .mockResolvedValueOnce(false)
+        .mockResolvedValueOnce(true)
+      return promptOtelSignals({ serviceName: "api", serviceNamespace: "payments" })
+    })()
+    expect(result.exportLogs).toBe(false)
+    expect(result.captureConsoleLogs).toBe(false)
+    expect(result.deploymentEnvironment).toBe("preview")
+    expect(prompts.confirm).toHaveBeenCalledTimes(2)
   })
 
   it("throws when Grafana setup is cancelled", async () => {
@@ -109,5 +162,49 @@ describe("OpenTelemetry adapter prompts", () => {
       .mockResolvedValueOnce(Symbol.for("cancel"))
     vi.mocked(prompts.text).mockResolvedValueOnce("123")
     await expect(new NewRelicAdapter().promptOptions()).rejects.toThrow("Cancelled")
+  })
+
+  it("throws when shared OTel signal prompts are cancelled", async () => {
+    vi.mocked(prompts.text).mockResolvedValueOnce(Symbol.for("cancel"))
+    await expect(promptOtelSignals({})).rejects.toThrow("Cancelled")
+
+    vi.mocked(prompts.text)
+      .mockResolvedValueOnce("web")
+      .mockResolvedValueOnce(Symbol.for("cancel"))
+    await expect(promptOtelSignals({})).rejects.toThrow("Cancelled")
+
+    vi.mocked(prompts.text)
+      .mockResolvedValueOnce("web")
+      .mockResolvedValueOnce("ns")
+    vi.mocked(prompts.select).mockResolvedValueOnce(Symbol.for("cancel"))
+    await expect(promptOtelSignals({})).rejects.toThrow("Cancelled")
+  })
+
+  it("throws when OTel log or metric confirms are cancelled", async () => {
+    vi.mocked(prompts.text)
+      .mockResolvedValueOnce("web")
+      .mockResolvedValueOnce("ns")
+    vi.mocked(prompts.select).mockResolvedValueOnce("development")
+    vi.mocked(prompts.confirm).mockResolvedValueOnce(Symbol.for("cancel"))
+    await expect(promptOtelSignals({})).rejects.toThrow("Cancelled")
+
+    vi.mocked(prompts.text)
+      .mockResolvedValueOnce("web")
+      .mockResolvedValueOnce("ns")
+    vi.mocked(prompts.select).mockResolvedValueOnce("development")
+    vi.mocked(prompts.confirm)
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(Symbol.for("cancel"))
+    await expect(promptOtelSignals({})).rejects.toThrow("Cancelled")
+
+    vi.mocked(prompts.text)
+      .mockResolvedValueOnce("web")
+      .mockResolvedValueOnce("ns")
+    vi.mocked(prompts.select).mockResolvedValueOnce("development")
+    vi.mocked(prompts.confirm)
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(true)
+      .mockResolvedValueOnce(Symbol.for("cancel"))
+    await expect(promptOtelSignals({})).rejects.toThrow("Cancelled")
   })
 })

@@ -283,12 +283,17 @@ function parseOtlpHeaders(raw: string): Record<string, string> {
   return headers
 }
 
-function otlpTracesUrl(endpoint: string): string {
+function otlpSignalUrl(endpoint: string, signal: "traces" | "logs" | "metrics"): string {
   const trimmed = endpoint.replace(/\\/$/, "")
-  if (trimmed.endsWith("/v1/traces")) {
+  const suffix = "/v1/" + signal
+  if (trimmed.endsWith(suffix)) {
     return trimmed
   }
-  return \`\${trimmed}/v1/traces\`
+  return \`\${trimmed}\${suffix}\`
+}
+
+function unixNanoNow(offsetMs = 0): string {
+  return String(BigInt(Date.now() + offsetMs) * BigInt(1000000))
 }
 
 function randomHex(byteLength: number): string {
@@ -297,25 +302,55 @@ function randomHex(byteLength: number): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
 }
 
+function otlpResource(serviceName: string) {
+  return {
+    attributes: [
+      { key: "service.name", value: { stringValue: serviceName } },
+      { key: "telemetry.sdk.language", value: { stringValue: "nodejs" } },
+    ],
+  }
+}
+
 function otlpJsonTrace(name: string, serviceName: string): string {
-  const startNs = String(BigInt(Date.now()) * 1_000_000n)
-  const endNs = String(BigInt(Date.now()) * 1_000_000n + 1_000_000n)
+  const startNs = unixNanoNow()
+  const endNs = unixNanoNow(12)
   return JSON.stringify({
     resourceSpans: [{
-      resource: {
-        attributes: [
-          { key: "service.name", value: { stringValue: serviceName } },
-        ],
-      },
+      resource: otlpResource(serviceName),
       scopeSpans: [{
         scope: { name: "bootstrap-cli-startup" },
         spans: [{
           traceId: randomHex(16),
           spanId: randomHex(8),
           name,
-          kind: 1,
+          kind: 2,
           startTimeUnixNano: startNs,
           endTimeUnixNano: endNs,
+          attributes: [
+            { key: "proof", value: { stringValue: "startup-check" } },
+            { key: "http.request.method", value: { stringValue: "GET" } },
+            { key: "http.route", value: { stringValue: "/" } },
+            { key: "http.response.status_code", value: { intValue: 200 } },
+          ],
+        }],
+      }],
+    }],
+  })
+}
+
+function otlpJsonLog(body: string, serviceName: string): string {
+  const timeNs = unixNanoNow()
+  return JSON.stringify({
+    resourceLogs: [{
+      resource: otlpResource(serviceName),
+      scopeLogs: [{
+        scope: { name: "bootstrap-cli-startup" },
+        logRecords: [{
+          timeUnixNano: timeNs,
+          observedTimeUnixNano: timeNs,
+          severityNumber: 9,
+          severityText: "INFO",
+          body: { stringValue: body },
           attributes: [
             { key: "proof", value: { stringValue: "startup-check" } },
           ],
@@ -325,20 +360,62 @@ function otlpJsonTrace(name: string, serviceName: string): string {
   })
 }
 
+function otlpJsonMetric(serviceName: string): string {
+  const startNs = unixNanoNow(-12)
+  const timeNs = unixNanoNow()
+  return JSON.stringify({
+    resourceMetrics: [{
+      resource: otlpResource(serviceName),
+      scopeMetrics: [{
+        scope: { name: "bootstrap-cli-startup" },
+        metrics: [{
+          name: "http.server.request.duration",
+          unit: "s",
+          histogram: {
+            aggregationTemporality: 2,
+            dataPoints: [{
+              attributes: [
+                { key: "proof", value: { stringValue: "startup-check" } },
+                { key: "http.request.method", value: { stringValue: "GET" } },
+                { key: "http.route", value: { stringValue: "/" } },
+                { key: "http.response.status_code", value: { intValue: 200 } },
+              ],
+              startTimeUnixNano: startNs,
+              timeUnixNano: timeNs,
+              count: "1",
+              sum: 0.012,
+              bucketCounts: ["0", "1", "0", "0", "0"],
+              explicitBounds: [0.005, 0.01, 0.025, 0.05],
+            }],
+          },
+        }],
+      }],
+    }],
+  })
+}
+
 async function pingOtlp(endpoint: string, headersRaw: string, spanName: string): Promise<string> {
   const serviceName = readEnv("OTEL_SERVICE_NAME") ?? "next-app"
-  return ping(
-    otlpTracesUrl(endpoint),
-    {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...parseOtlpHeaders(headersRaw),
-      },
-      body: otlpJsonTrace(spanName, serviceName),
-    },
+  const headers = {
+    "Content-Type": "application/json",
+    ...parseOtlpHeaders(headersRaw),
+  }
+  const traces = await ping(
+    otlpSignalUrl(endpoint, "traces"),
+    { method: "POST", headers, body: otlpJsonTrace(spanName, serviceName) },
     (status) => status >= 200 && status < 300,
   )
+  const logs = await ping(
+    otlpSignalUrl(endpoint, "logs"),
+    { method: "POST", headers, body: otlpJsonLog(spanName, serviceName) },
+    (status) => status >= 200 && status < 300,
+  )
+  const metrics = await ping(
+    otlpSignalUrl(endpoint, "metrics"),
+    { method: "POST", headers, body: otlpJsonMetric(serviceName) },
+    (status) => status >= 200 && status < 300,
+  )
+  return \`traces \${traces}, logs \${logs}, metrics \${metrics}\`
 }
 
 const platformChecks: Record<string, PlatformCheck> = {

@@ -1092,6 +1092,11 @@ describe("Grafana Cloud OpenTelemetry adapter", () => {
     orgSlug: "acme",
     stackSlug: "web",
     serviceName: "next-app",
+    serviceNamespace: "web",
+    deploymentEnvironment: "development" as const,
+    exportLogs: true,
+    exportMetrics: true,
+    captureConsoleLogs: true,
     region: "us",
   }
 
@@ -1190,6 +1195,10 @@ describe("Grafana Cloud OpenTelemetry adapter", () => {
     const validation = await adapter.validate(secrets, config)
     expect(validation.success).toBe(true)
     expect(String(vi.mocked(globalThis.fetch).mock.calls[0]?.[0])).toContain("/v1/traces")
+    expect(vi.mocked(globalThis.fetch).mock.calls.map((call) => String(call[0])).join(" "))
+      .toContain("/v1/logs")
+    expect(vi.mocked(globalThis.fetch).mock.calls.map((call) => String(call[0])).join(" "))
+      .toContain("/v1/metrics")
 
     const dir = mkdtempSync(join(tmpdir(), "bootstrap-grafana-"))
     mkdirSync(join(dir, "app"), { recursive: true })
@@ -1197,6 +1206,8 @@ describe("Grafana Cloud OpenTelemetry adapter", () => {
     const otel = readFileSync(join(dir, "lib/otel.ts"), "utf8")
     expect(otel).toContain("registerOTelFromEnv")
     expect(otel).toContain("@vercel/otel")
+    expect(otel).toContain("OTLPLogExporter")
+    expect(otel).toContain("OTLPMetricExporter")
     const envFile = readFileSync(join(dir, ".env.local"), "utf8")
     expect(envFile).toContain("GRAFANA_OTLP_ENDPOINT=")
     expect(envFile).toContain("OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf")
@@ -1292,6 +1303,11 @@ describe("New Relic OpenTelemetry adapter", () => {
     accountId: 123456,
     region: "us" as const,
     serviceName: "next-app",
+    serviceNamespace: "default",
+    deploymentEnvironment: "development" as const,
+    exportLogs: true,
+    exportMetrics: true,
+    captureConsoleLogs: true,
   }
 
   it("creates an ingest license key through NerdGraph", async () => {
@@ -1339,7 +1355,9 @@ describe("New Relic OpenTelemetry adapter", () => {
     mkdirSync(join(dir, "app"), { recursive: true })
     await adapter.injectCode(dir, secrets, config)
     expect(readFileSync(join(dir, "lib/otel.ts"), "utf8")).toContain("FanoutSpanExporter")
+    expect(readFileSync(join(dir, "lib/otel.ts"), "utf8")).toContain("OTLPLogExporter")
     expect(readFileSync(join(dir, ".env.local"), "utf8")).toContain("NEW_RELIC_OTLP_ENDPOINT=")
+    expect(readFileSync(join(dir, ".env.local"), "utf8")).toContain("OTEL_LOGS_ENABLED=true")
 
     const walkthrough = await adapter.getWalkthroughData(secrets, config)
     expect(walkthrough.dashboardUrl).toContain("one.newrelic.com")

@@ -79,22 +79,39 @@ export const TursoServiceConfigSchema = z.object({
   location: z.string().min(1).default("aws-us-east-1"),
 })
 
+export const DeploymentEnvironmentSchema = z.enum([
+  "development",
+  "preview",
+  "production",
+])
+
+export type DeploymentEnvironment = z.infer<typeof DeploymentEnvironmentSchema>
+
+export const OtelSignalsConfigSchema = z.object({
+  serviceName: z.string().min(1).default("next-app"),
+  serviceNamespace: z.string().min(1).optional(),
+  deploymentEnvironment: DeploymentEnvironmentSchema.default("development"),
+  exportLogs: z.boolean().default(true),
+  exportMetrics: z.boolean().default(true),
+  captureConsoleLogs: z.boolean().default(true),
+})
+
+export type OtelSignalsConfig = z.infer<typeof OtelSignalsConfigSchema>
+
 export const GrafanaServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   mode: z.enum(["create", "existing"]).default("existing"),
   orgSlug: z.string().min(1),
   stackSlug: z.string().min(1),
-  serviceName: z.string().min(1).default("next-app"),
   region: z.string().min(1).default("us"),
-})
+}).merge(OtelSignalsConfigSchema)
 
 export const NewRelicServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   mode: z.enum(["create", "existing"]).default("existing"),
   accountId: z.coerce.number().int().positive(),
   region: z.enum(["us", "eu", "jp"]).default("us"),
-  serviceName: z.string().min(1).default("next-app"),
-})
+}).merge(OtelSignalsConfigSchema)
 
 export const MasterTokensSchema = z.object({
   sentry: z.string().min(1).optional(),

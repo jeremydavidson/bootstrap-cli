@@ -83,8 +83,8 @@ setup-monitoring --config ./bootstrap.config.json --non-interactive
 - **Brevo** — onboard unlimited custom domains, apply DNS via Cloudflare, inject client config (Resend alternative)
 - **Better Stack** — create uptime monitor, telemetry source, and error-tracking app (RUM JS tag)
 - **Turso** — create database, retrieve connection URI + auth token
-- **Grafana Cloud** — look up (or create) a stack, mint an OTLP write token, inject `@vercel/otel` over OTLP/HTTP
-- **New Relic** — create or reuse an ingest license key, inject the same OpenTelemetry SDK targeting New Relic’s OTLP endpoint
+- **Grafana Cloud** — look up (or create) a stack, mint an OTLP write token, inject `@vercel/otel` over OTLP/HTTP for traces, logs, and metrics
+- **New Relic** — create or reuse an ingest license key, inject the same OpenTelemetry SDK targeting New Relic’s OTLP traces/logs/metrics endpoints
 
 ## CLI flags
 
@@ -120,14 +120,24 @@ setup-monitoring --config ./bootstrap.config.json --non-interactive
       "mode": "existing",
       "orgSlug": "acme",
       "stackSlug": "web",
-      "serviceName": "web"
+      "serviceName": "web",
+      "serviceNamespace": "web",
+      "deploymentEnvironment": "development",
+      "exportLogs": true,
+      "exportMetrics": true,
+      "captureConsoleLogs": true
     },
     "newrelic": {
       "enabled": true,
       "mode": "existing",
       "accountId": 1234567,
       "region": "us",
-      "serviceName": "web"
+      "serviceName": "web",
+      "serviceNamespace": "default",
+      "deploymentEnvironment": "development",
+      "exportLogs": true,
+      "exportMetrics": true,
+      "captureConsoleLogs": true
     }
   },
   "tokens": {
@@ -151,8 +161,8 @@ setup-monitoring --config ./bootstrap.config.json --non-interactive
 - **Better Stack** needs a **Global API token** (Uptime + Telemetry + Errors). Telemetry defaults to the **Germany (EU)** region because free-tier orgs cannot create `us_west` sources. The CLI retries with the API's valid options if a region is rejected.
 - Saving `bootstrap.config.json` interactively asks whether to **replace** services with this run's selection or **merge** this run into the existing file (other services and unchanged props are kept).
 - **Startup checks** are injected into Next.js `instrumentation.ts` and run when the app server starts. They log each requested platform with colorful icons, obfuscate secrets, probe connectivity, and fail startup if a platform is missing or unreachable. Set `SKIP_STARTUP_CHECKS=1` to bypass.
-- **Grafana Cloud** uses OpenTelemetry (`@vercel/otel` + OTLP/HTTP `http/protobuf`). The Cloud API token needs `stacks:read` and `accesspolicies:write`. OTLP Basic auth uses the hosted metrics instance id (`hmInstancePromId`) as the username. Traces show up in the stack’s Explore / Tempo view.
-- **New Relic** also uses that shared OTel module. Existing mode treats the master token as an ingest license key. Create mode calls NerdGraph with a User API key to mint one. The OTLP header is `api-key=<license key>`. Do not inject the New Relic Node APM agent alongside this on Vercel.
+- **Grafana Cloud** uses OpenTelemetry (`@vercel/otel` + OTLP/HTTP `http/protobuf`) for **traces, logs, and metrics**. The Cloud API token needs `stacks:read` and `accesspolicies:write`. OTLP Basic auth uses the hosted metrics instance id (`hmInstancePromId`) as the username. Interactive setup prompts for `service.name`, `service.namespace`, deployment environment, and whether to export logs/metrics and forward `console.*`. Traces show in Explore / Tempo; Application Observability fills after real **server** spans (load a Next.js page). Browser RUM needs Grafana Faro and is not injected here.
+- **New Relic** also uses that shared OTel module. Existing mode treats the master token as an ingest license key. Create mode calls NerdGraph with a User API key to mint one. The OTLP header is `api-key=<license key>`. Look under **APM & Services → Services - OpenTelemetry**, plus Logs and Metrics. Classic **Applications** is the APM agent entity and will stay empty. Do not inject the New Relic Node Hybrid Agent or Browser agent alongside this on Vercel.
 - **Test harness** (interactive prompt, or `options.injectTestHarness` / `--inject-test-harness`) writes `/platform-lab` pages for **every** supported platform (Sentry, PostHog, Resend, Brevo, Better Stack, Turso, Grafana Cloud, New Relic), even ones you did not enable. Pages and `app/api/platform-lab` use `fetch` plus built-in React/Next.js only — no vendor SDKs. Missing env vars render as “not configured” instead of crashing.
 - **Brevo DNS** can be applied via a Cloudflare **API token** (`Zone:Read` + `DNS:Edit`). Set `CLOUDFLARE_API_TOKEN` / `cloudflareApiToken`, or let the CLI open the token-create page and paste once. Records come from `GET /v3/senders/domains/{domain}` plus generated branded-subdomain CNAMEs. Copy/paste DNS is printed only when Cloudflare is skipped.
 - **Brevo records** come from `GET /v3/senders/domains/{domain}`: `brevo_code`, `dmarc_record`, and either a legacy TXT `dkim_record` or CNAME `dkim1Record` / `dkim2Record`. The public API does not return branded-subdomain CNAMEs; those are generated from Brevo's documented pattern (`{prefix}-{domain}.brand.brevosend.com`, plus `r.` and `img.`). Set `brandedSubdomain` (for example `mail` or `hello`) or leave it unset to use the from-email local part.

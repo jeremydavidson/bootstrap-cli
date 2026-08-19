@@ -272,12 +272,12 @@ const PLATFORMS = {
     eyebrow: "Observability",
     title: "Grafana Cloud",
     summary:
-      "Send a synthetic OTLP/HTTP JSON span to Grafana Cloud. The app SDK uses @vercel/otel with http/protobuf; this page uses fetch only.",
+      "Send synthetic OTLP/HTTP JSON traces, logs, and metrics to Grafana Cloud. The app SDK uses @vercel/otel with http/protobuf; this page uses fetch only.",
     dashboardHref: "https://grafana.com",
     dashboardLabel: "Open Grafana Cloud",
     lookFor: [
-      "A span named Synthetic Grafana Cloud proof in Explore / Tempo for this service.name.",
-      "Resource attribute service.name matching OTEL_SERVICE_NAME.",
+      "A SERVER span named Synthetic Grafana Cloud proof in Explore / Tempo, then Application Observability after a real page load.",
+      "A log line and http.server.request.duration metric for this service.name.",
       "If env vars are missing, the banner lists GRAFANA_OTLP_ENDPOINT and GRAFANA_OTLP_HEADERS.",
     ],
   },
@@ -285,12 +285,12 @@ const PLATFORMS = {
     eyebrow: "Observability",
     title: "New Relic",
     summary:
-      "Send a synthetic OTLP/HTTP JSON span to New Relic. The app SDK uses @vercel/otel; this page uses fetch only.",
+      "Send synthetic OTLP/HTTP JSON traces, logs, and metrics to New Relic. The app SDK uses @vercel/otel; this page uses fetch only.",
     dashboardHref: "https://one.newrelic.com",
     dashboardLabel: "Open New Relic",
     lookFor: [
-      "A span named Synthetic New Relic proof under APM / Distributed tracing for this service.",
-      "The ingest license key is sent as the api-key OTLP header, never as NEXT_PUBLIC_*.",
+      "The service under APM & Services → Services - OpenTelemetry (not classic Applications, which is the APM agent).",
+      "A log in Logs and http.server.request.duration in Metrics after the proof buttons.",
       "If env vars are missing, the banner lists NEW_RELIC_OTLP_ENDPOINT and NEW_RELIC_OTLP_HEADERS.",
     ],
   },
@@ -648,23 +648,51 @@ function PlatformActions({
 
   if (platform === "grafana") {
     return (
-      <ProofButton
-        label="Send OTLP trace"
-        hint="Posts a JSON OTLP span to GRAFANA_OTLP_ENDPOINT from the Route Handler."
-        disabled={!configured}
-        onRun={() => postProof("grafana", "send-trace")}
-      />
+      <div className="flex flex-col gap-3">
+        <ProofButton
+          label="Send OTLP trace"
+          hint="Posts a JSON OTLP SERVER span to GRAFANA_OTLP_ENDPOINT from the Route Handler."
+          disabled={!configured}
+          onRun={() => postProof("grafana", "send-trace")}
+        />
+        <ProofButton
+          label="Send OTLP log"
+          hint="Posts a JSON OTLP log record to Grafana Cloud Loki via /v1/logs."
+          disabled={!configured}
+          onRun={() => postProof("grafana", "send-log")}
+        />
+        <ProofButton
+          label="Send OTLP metric"
+          hint="Posts http.server.request.duration to Grafana Cloud via /v1/metrics."
+          disabled={!configured}
+          onRun={() => postProof("grafana", "send-metric")}
+        />
+      </div>
     )
   }
 
   if (platform === "newrelic") {
     return (
-      <ProofButton
-        label="Send OTLP trace"
-        hint="Posts a JSON OTLP span to NEW_RELIC_OTLP_ENDPOINT from the Route Handler."
-        disabled={!configured}
-        onRun={() => postProof("newrelic", "send-trace")}
-      />
+      <div className="flex flex-col gap-3">
+        <ProofButton
+          label="Send OTLP trace"
+          hint="Posts a JSON OTLP SERVER span to NEW_RELIC_OTLP_ENDPOINT from the Route Handler."
+          disabled={!configured}
+          onRun={() => postProof("newrelic", "send-trace")}
+        />
+        <ProofButton
+          label="Send OTLP log"
+          hint="Posts a JSON OTLP log record to New Relic Logs via /v1/logs."
+          disabled={!configured}
+          onRun={() => postProof("newrelic", "send-log")}
+        />
+        <ProofButton
+          label="Send OTLP metric"
+          hint="Posts http.server.request.duration to New Relic via /v1/metrics."
+          disabled={!configured}
+          onRun={() => postProof("newrelic", "send-metric")}
+        />
+      </div>
     )
   }
 
@@ -866,12 +894,17 @@ function parseOtlpHeaders(raw: string): Record<string, string> {
   return headers
 }
 
-function otlpTracesUrl(endpoint: string): string {
+function otlpSignalUrl(endpoint: string, signal: "traces" | "logs" | "metrics"): string {
   const trimmed = endpoint.replace(/\\/$/, "")
-  if (trimmed.endsWith("/v1/traces")) {
+  const suffix = "/v1/" + signal
+  if (trimmed.endsWith(suffix)) {
     return trimmed
   }
-  return trimmed + "/v1/traces"
+  return trimmed + suffix
+}
+
+function unixNanoNow(offsetMs = 0): string {
+  return String(BigInt(Date.now() + offsetMs) * BigInt(1000000))
 }
 
 function randomHex(byteLength: number): string {
@@ -880,28 +913,92 @@ function randomHex(byteLength: number): string {
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
 }
 
+function otlpResource(serviceName: string) {
+  return {
+    attributes: [
+      { key: "service.name", value: { stringValue: serviceName } },
+      { key: "telemetry.sdk.language", value: { stringValue: "nodejs" } },
+    ],
+  }
+}
+
 function otlpJsonTrace(name: string, serviceName: string): string {
-  const startNs = String(BigInt(Date.now()) * 1_000_000n)
-  const endNs = String(BigInt(Date.now()) * 1_000_000n + 1_000_000n)
+  const startNs = unixNanoNow()
+  const endNs = unixNanoNow(12)
   return JSON.stringify({
     resourceSpans: [{
-      resource: {
-        attributes: [
-          { key: "service.name", value: { stringValue: serviceName } },
-        ],
-      },
+      resource: otlpResource(serviceName),
       scopeSpans: [{
         scope: { name: "platform-lab" },
         spans: [{
           traceId: randomHex(16),
           spanId: randomHex(8),
           name,
-          kind: 1,
+          kind: 2,
           startTimeUnixNano: startNs,
           endTimeUnixNano: endNs,
           attributes: [
             { key: "proof", value: { stringValue: "platform-lab" } },
+            { key: "http.request.method", value: { stringValue: "GET" } },
+            { key: "http.route", value: { stringValue: "/platform-lab" } },
+            { key: "http.response.status_code", value: { intValue: 200 } },
           ],
+        }],
+      }],
+    }],
+  })
+}
+
+function otlpJsonLog(body: string, serviceName: string): string {
+  const timeNs = unixNanoNow()
+  return JSON.stringify({
+    resourceLogs: [{
+      resource: otlpResource(serviceName),
+      scopeLogs: [{
+        scope: { name: "platform-lab" },
+        logRecords: [{
+          timeUnixNano: timeNs,
+          observedTimeUnixNano: timeNs,
+          severityNumber: 9,
+          severityText: "INFO",
+          body: { stringValue: body },
+          attributes: [
+            { key: "proof", value: { stringValue: "platform-lab" } },
+          ],
+        }],
+      }],
+    }],
+  })
+}
+
+function otlpJsonMetric(serviceName: string): string {
+  const startNs = unixNanoNow(-12)
+  const timeNs = unixNanoNow()
+  return JSON.stringify({
+    resourceMetrics: [{
+      resource: otlpResource(serviceName),
+      scopeMetrics: [{
+        scope: { name: "platform-lab" },
+        metrics: [{
+          name: "http.server.request.duration",
+          unit: "s",
+          histogram: {
+            aggregationTemporality: 2,
+            dataPoints: [{
+              attributes: [
+                { key: "proof", value: { stringValue: "platform-lab" } },
+                { key: "http.request.method", value: { stringValue: "GET" } },
+                { key: "http.route", value: { stringValue: "/platform-lab" } },
+                { key: "http.response.status_code", value: { intValue: 200 } },
+              ],
+              startTimeUnixNano: startNs,
+              timeUnixNano: timeNs,
+              count: "1",
+              sum: 0.012,
+              bucketCounts: ["0", "1", "0", "0", "0"],
+              explicitBounds: [0.005, 0.01, 0.025, 0.05],
+            }],
+          },
         }],
       }],
     }],
@@ -1192,19 +1289,30 @@ async function handleOtlp(
   endpoint: string,
   headersRaw: string,
   missing: string[],
+  action: string,
   spanName: string,
 ): Promise<Response> {
   if (missing.length > 0) {
     return jsonError("Not configured: " + missing.join(", ") + " is not set", 412, { missing })
   }
   const serviceName = readEnv("OTEL_SERVICE_NAME") || "next-app"
-  const result = await postJson(otlpTracesUrl(endpoint), {
+  const signal = action === "send-log"
+    ? "logs"
+    : action === "send-metric"
+      ? "metrics"
+      : "traces"
+  const body = signal === "logs"
+    ? otlpJsonLog(spanName, serviceName)
+    : signal === "metrics"
+      ? otlpJsonMetric(serviceName)
+      : otlpJsonTrace(spanName, serviceName)
+  const result = await postJson(otlpSignalUrl(endpoint, signal), {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
       ...parseOtlpHeaders(headersRaw),
     },
-    body: otlpJsonTrace(spanName, serviceName),
+    body,
   })
   if (!result.ok) {
     return jsonError(
@@ -1214,15 +1322,16 @@ async function handleOtlp(
       502,
     )
   }
+  const label = signal === "logs" ? "log" : signal === "metrics" ? "metric" : "span"
   return Response.json({
     ok: true,
     detail: platform === "grafana"
-      ? "Queued OTLP span to Grafana Cloud"
-      : "Queued OTLP span to New Relic",
+      ? "Queued OTLP " + label + " to Grafana Cloud"
+      : "Queued OTLP " + label + " to New Relic",
   })
 }
 
-async function handleGrafana(): Promise<Response> {
+async function handleGrafana(action: string): Promise<Response> {
   const endpoint = readEnv("GRAFANA_OTLP_ENDPOINT")
   const headersRaw = readEnv("GRAFANA_OTLP_HEADERS")
   const missing = [
@@ -1234,11 +1343,12 @@ async function handleGrafana(): Promise<Response> {
     endpoint,
     headersRaw,
     missing,
+    action,
     "Synthetic Grafana Cloud proof",
   )
 }
 
-async function handleNewRelic(): Promise<Response> {
+async function handleNewRelic(action: string): Promise<Response> {
   const endpoint = readEnv("NEW_RELIC_OTLP_ENDPOINT")
   const headersRaw = readEnv("NEW_RELIC_OTLP_HEADERS")
     || (readEnv("NEW_RELIC_LICENSE_KEY")
@@ -1253,6 +1363,7 @@ async function handleNewRelic(): Promise<Response> {
     endpoint,
     headersRaw,
     missing,
+    action,
     "Synthetic New Relic proof",
   )
 }
@@ -1299,10 +1410,10 @@ export async function POST(request: Request): Promise<Response> {
       return await handleTurso()
     }
     if (platform === "grafana") {
-      return await handleGrafana()
+      return await handleGrafana(action)
     }
     if (platform === "newrelic") {
-      return await handleNewRelic()
+      return await handleNewRelic(action)
     }
     return jsonError("Unknown platform", 400)
   } catch (error) {
