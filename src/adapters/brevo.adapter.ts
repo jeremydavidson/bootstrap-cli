@@ -6,6 +6,7 @@ import type {
 } from "../config/schema.js"
 import { writeBoilerplate } from "../engine/ast.js"
 import {
+  openBrowser,
   promptCloudflareApiToken,
   upsertCloudflareDnsRecords,
 } from "../engine/cloudflare-dns.js"
@@ -13,6 +14,10 @@ import { upsertEnvVars } from "../engine/env.js"
 import { fetchJson, HttpError } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
+
+export const BREVO_SECURITY_AUTH_URL = "https://app.brevo.com/security/auth"
+
+const BREVO_UNRECOGNIZED_IP_RE = /unrecogni[sz]ed\s+IP\s+address(?:\s+(\d{1,3}(?:\.\d{1,3}){3}))?/i
 
 export const BrevoAdapterConfigSchema = z.object({
   enabled: z.boolean().default(true),
@@ -297,6 +302,104 @@ function brevoHeaders(apiKey: string): Record<string, string> {
   }
 }
 
+function errorText(error: unknown): string {
+  if (error instanceof HttpError) {
+    return `${error.message}\n${error.body}`
+  }
+  if (error instanceof Error) {
+    return error.message
+  }
+  return String(error)
+}
+
+/**
+ * Brevo returns HTTP 401 for both bad keys and authorized-IP blocks.
+ */
+export function isBrevoUnrecognizedIpError(error: unknown): boolean {
+  return BREVO_UNRECOGNIZED_IP_RE.test(errorText(error))
+}
+
+export function extractBrevoBlockedIp(error: unknown): string | undefined {
+  const match = errorText(error).match(BREVO_UNRECOGNIZED_IP_RE)
+  return match?.[1]
+}
+
+export function isBrevoAuthError(error: unknown): boolean {
+  if (error instanceof HttpError) {
+    return error.status === 401
+  }
+  return error instanceof Error && /401|unauthorized|Key not found/i.test(error.message)
+}
+
+/**
+ * Rewrites Brevo 401s so IP allowlisting is not mistaken for a bad API key.
+ */
+export function rewriteBrevoAuthError(error: unknown): Error {
+  const base = error instanceof Error ? error : new Error(String(error))
+  if (isBrevoUnrecognizedIpError(error)) {
+    const ip = extractBrevoBlockedIp(error)
+    return new Error(
+      `${base.message} — Brevo is blocking this machine's IP`
+      + (ip ? ` (${ip})` : "")
+      + `. Authorize it at ${BREVO_SECURITY_AUTH_URL}`
+      + " (Authorized IPs), then continue. This is not an invalid API key.",
+    )
+  }
+  return new Error(
+    `${base.message} — Brevo API key is invalid or revoked.`
+    + " Create a new key under SMTP & API → API keys"
+    + " (not the SMTP login/password pair).",
+  )
+}
+
+/**
+ * On Brevo authorized-IP blocks, open Security settings and retry after confirmation.
+ */
+export async function withBrevoAuthRetry<T>(
+  operation: () => Promise<T>,
+  options: { maxAttempts?: number } = {},
+): Promise<T> {
+  const maxAttempts = options.maxAttempts ?? 3
+  let lastError: unknown
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    try {
+      return await operation()
+    } catch (error) {
+      lastError = error
+      if (!isBrevoUnrecognizedIpError(error)) {
+        if (isBrevoAuthError(error)) {
+          throw rewriteBrevoAuthError(error)
+        }
+        throw error
+      }
+
+      const ip = extractBrevoBlockedIp(error)
+      logger.warn(
+        `Brevo blocked this machine's IP${ip ? ` (${ip})` : ""}.`
+        + ` Authorize it at ${BREVO_SECURITY_AUTH_URL}, then continue.`,
+      )
+
+      if (!process.stdin.isTTY || attempt === maxAttempts) {
+        throw rewriteBrevoAuthError(error)
+      }
+
+      openBrowser(BREVO_SECURITY_AUTH_URL)
+      const { confirm, isCancel } = await import("@clack/prompts")
+      const ready = await confirm({
+        message: "Authorized this IP in Brevo Security? Continue when the address is listed.",
+        initialValue: true,
+      })
+      if (isCancel(ready) || !ready) {
+        throw rewriteBrevoAuthError(error)
+      }
+      logger.info("Retrying Brevo API after IP authorization…")
+    }
+  }
+
+  throw rewriteBrevoAuthError(lastError)
+}
+
 function isDuplicateError(error: unknown): boolean {
   if (!(error instanceof HttpError)) {
     return error instanceof Error && /already exists|duplicate_parameter/i.test(error.message)
@@ -390,7 +493,9 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
 
     logger.info(`Onboarding Brevo domain "${config.domain}"…`)
 
-    const created = await this.upsertDomain(config.domain, apiKey)
+    const created = await withBrevoAuthRetry(
+      () => this.upsertDomain(config.domain, apiKey),
+    )
 
     let dnsRecords = toDnsRecords(created.dns_records)
     let verified = false
@@ -548,12 +653,8 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
         },
       )
     } catch (error) {
-      if (error instanceof Error && /401|unauthorized|Key not found/i.test(error.message)) {
-        throw new Error(
-          `${error.message} — Brevo API key is invalid or revoked.`
-          + " Create a new key under SMTP & API → API keys"
-          + " (not the SMTP login/password pair).",
-        )
+      if (isBrevoAuthError(error)) {
+        throw rewriteBrevoAuthError(error)
       }
       if (isDuplicateError(error)) {
         logger.info(`Brevo domain "${domain}" already exists; fetching existing config`)
@@ -584,6 +685,9 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
       const normalized = domain.trim().toLowerCase()
       return list.domains.find((item) => item.domain_name.trim().toLowerCase() === normalized)
     } catch (error) {
+      if (isBrevoAuthError(error) || isBrevoUnrecognizedIpError(error)) {
+        throw error
+      }
       if (isNotFoundError(error)) {
         return undefined
       }

@@ -1,6 +1,10 @@
 import { existsSync } from "node:fs"
 import { join } from "node:path"
 
+import {
+  type SourceFile,
+  SyntaxKind,
+} from "ts-morph"
 import { z } from "zod"
 
 import type {
@@ -829,25 +833,116 @@ export default withBetterStack(nextConfig)
   const project = createProject(targetDir)
   const sourceFile = project.addSourceFileAtPathIfExists(join(targetDir, relative))
     ?? project.addSourceFileAtPath(join(targetDir, relative))
-  if (sourceFile.getFullText().includes("withBetterStack")) {
-    return
-  }
-  ensureNamedImport(sourceFile, "@logtail/next", ["withBetterStack"])
-  const assignments = sourceFile.getExportAssignments()
-  if (assignments.length === 0) {
-    logger.warn(`Could not wrap ${relative} with withBetterStack; export default was not found`)
+  if (sourceFile.getFullText().includes("withBetterStack(")) {
+    ensureBetterStackImport(sourceFile, relative)
     await sourceFile.save()
     return
   }
+
+  const wrappedEsm = wrapEsmDefaultExport(sourceFile)
+  const wrappedCjs = wrappedEsm ? false : wrapCommonJsModuleExports(sourceFile)
+  if (!wrappedEsm && !wrappedCjs) {
+    logger.warn(`Could not wrap ${relative} with withBetterStack; no export default or module.exports found`)
+    ensureBetterStackImport(sourceFile, relative)
+    await sourceFile.save()
+    return
+  }
+
+  ensureBetterStackImport(sourceFile, relative)
+  await sourceFile.save()
+  logger.success(`Wrapped ${relative} with withBetterStack`)
+}
+
+/**
+ * Adds the Better Stack helper import using ESM or CJS based on the config style.
+ */
+export function ensureBetterStackImport(
+  sourceFile: SourceFile,
+  relativePath: string,
+): void {
+  const text = sourceFile.getFullText()
+  const prefersCjs = /\bmodule\.exports\b|\brequire\s*\(/.test(text)
+    && !/\bexport\s+default\b/.test(text)
+  const isMjsOrTs = relativePath.endsWith(".mjs")
+    || relativePath.endsWith(".ts")
+    || relativePath.endsWith(".mts")
+
+  if (prefersCjs && !isMjsOrTs) {
+    const existingImport = sourceFile.getImportDeclaration("@logtail/next")
+    if (existingImport) {
+      existingImport.remove()
+    }
+    if (!/require\(["']@logtail\/next["']\)/.test(sourceFile.getFullText())) {
+      sourceFile.insertStatements(
+        0,
+        "const { withBetterStack } = require(\"@logtail/next\")",
+      )
+    }
+    return
+  }
+
+  const requireDecl = sourceFile.getVariableStatements().find((statement) => {
+    return /require\(["']@logtail\/next["']\)/.test(statement.getText())
+  })
+  if (requireDecl && /\bexport\s+default\b/.test(sourceFile.getFullText())) {
+    requireDecl.remove()
+  }
+  ensureNamedImport(sourceFile, "@logtail/next", ["withBetterStack"])
+}
+
+/**
+ * Wraps `export default …` / `export = …` assignments.
+ */
+export function wrapEsmDefaultExport(sourceFile: SourceFile): boolean {
+  const assignments = sourceFile.getExportAssignments()
+  if (assignments.length === 0) {
+    return false
+  }
+  let wrapped = false
   for (const assignment of assignments) {
     const expression = assignment.getExpression()
     if (!expression) {
       continue
     }
+    if (expression.getText().startsWith("withBetterStack(")) {
+      wrapped = true
+      continue
+    }
     assignment.setExpression(`withBetterStack(${expression.getText()})`)
+    wrapped = true
   }
-  await sourceFile.save()
-  logger.success(`Wrapped ${relative} with withBetterStack`)
+  return wrapped
+}
+
+/**
+ * Wraps CommonJS `module.exports = …` (and `exports.default = …`) configs.
+ */
+export function wrapCommonJsModuleExports(sourceFile: SourceFile): boolean {
+  let wrapped = false
+  for (const statement of sourceFile.getStatements()) {
+    if (!statement.isKind(SyntaxKind.ExpressionStatement)) {
+      continue
+    }
+    const expression = statement.getExpression()
+    if (!expression.isKind(SyntaxKind.BinaryExpression)) {
+      continue
+    }
+    if (expression.getOperatorToken().getKind() !== SyntaxKind.EqualsToken) {
+      continue
+    }
+    const left = expression.getLeft().getText().replace(/\s+/g, "")
+    if (left !== "module.exports" && left !== "exports.default") {
+      continue
+    }
+    const right = expression.getRight()
+    if (right.getText().startsWith("withBetterStack(")) {
+      wrapped = true
+      continue
+    }
+    right.replaceWithText(`withBetterStack(${right.getText()})`)
+    wrapped = true
+  }
+  return wrapped
 }
 
 async function injectLayoutComponents(

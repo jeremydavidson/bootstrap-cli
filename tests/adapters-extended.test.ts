@@ -278,6 +278,64 @@ describe("Brevo domain onboarding", () => {
     expect(text).toContain("TXT\tmail._domainkey\tk=rsa;p=TESTKEY")
   })
 
+  it("distinguishes Brevo authorized-IP 401s from invalid API keys", async () => {
+    const {
+      BREVO_SECURITY_AUTH_URL,
+      extractBrevoBlockedIp,
+      isBrevoUnrecognizedIpError,
+      rewriteBrevoAuthError,
+    } = await import("../src/adapters/brevo.adapter.js")
+    const { HttpError } = await import("../src/engine/http.js")
+
+    const ipError = new HttpError(
+      401,
+      JSON.stringify({
+        message: "We have detected you are using an unrecognised IP address 97.115.195.209. If you performed this action make sure to add the new IP address in this link: https://app.brevo.com/security/auth",
+      }),
+      "https://api.brevo.com/v3/senders/domains",
+    )
+    expect(isBrevoUnrecognizedIpError(ipError)).toBe(true)
+    expect(extractBrevoBlockedIp(ipError)).toBe("97.115.195.209")
+    const rewritten = rewriteBrevoAuthError(ipError)
+    expect(rewritten.message).toContain("blocking this machine's IP")
+    expect(rewritten.message).toContain("97.115.195.209")
+    expect(rewritten.message).toContain(BREVO_SECURITY_AUTH_URL)
+    expect(rewritten.message).not.toMatch(/invalid or revoked/i)
+
+    const keyError = new HttpError(
+      401,
+      JSON.stringify({ message: "Key not found" }),
+      "https://api.brevo.com/v3/senders/domains",
+    )
+    expect(isBrevoUnrecognizedIpError(keyError)).toBe(false)
+    expect(rewriteBrevoAuthError(keyError).message).toMatch(/invalid or revoked/i)
+  })
+
+  it("surfaces authorized-IP blocks instead of blaming the API key", async () => {
+    globalThis.fetch = vi.fn(async () => ({
+      ok: false,
+      status: 401,
+      text: async () => JSON.stringify({
+        message: "We have detected you are using an unrecognised IP address 97.115.195.209. If you performed this action make sure to add the new IP address in this link: https://app.brevo.com/security/auth",
+      }),
+    })) as unknown as typeof fetch
+
+    const { BrevoAdapter } = await import("../src/adapters/brevo.adapter.js")
+    const adapter = new BrevoAdapter()
+    await expect(
+      adapter.provision(
+        {
+          enabled: true,
+          domain: "disruptdev.com",
+          fromName: "Disrupt Dev",
+          applyDnsViaCloudflare: false,
+          brandedSubdomain: "",
+        },
+        "xkeysib-test",
+      ),
+    ).rejects.toThrow(/blocking this machine's IP|Authorize it at/)
+  })
+
   it("extracts DNS records when status is numeric", () => {
     const records = extractBrevoDnsRecords({
       domain: "hnvy.com",
@@ -994,6 +1052,81 @@ describe("Better Stack validate inject walkthrough", () => {
 
     const walkthrough = await adapter.getWalkthroughData(secrets, config)
     expect(walkthrough.liveStatus.status).toBe("up")
+  })
+
+  it("wraps CommonJS next.config.js module.exports with withBetterStack", async () => {
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () =>
+          JSON.stringify({
+            data: {
+              id: "mon_1",
+              attributes: { status: "up", url: "https://example.com/health" },
+            },
+          }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => "",
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 202,
+        text: async () => "",
+      }) as unknown as typeof fetch
+
+    const adapter = new BetterStackAdapter()
+    const secrets = {
+      monitorId: "mon_1",
+      monitorUrl: "https://example.com/health",
+      monitorName: "Health",
+      apiToken: "bs_token",
+      sourceId: "src_1",
+      sourceToken: "source_token",
+      ingestingHost: "s1.us-west.betterstackdata.com",
+      applicationId: "app_1",
+      applicationToken: "app_token",
+      jsTagToken: "js_tag_1",
+      errorsIngestingHost: "e1.us-west.betterstackdata.com",
+    }
+    const config = {
+      enabled: true,
+      monitorUrl: "https://example.com/health",
+      monitorName: "Health",
+      checkFrequency: 180,
+      dataRegion: "us_west" as const,
+    }
+
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-bs-cjs-"))
+    mkdirSync(join(dir, "app"), { recursive: true })
+    writeFileSync(
+      join(dir, "next.config.js"),
+      `/** @type {import('next').NextConfig} */
+const nextConfig = {
+  reactStrictMode: false,
+}
+
+module.exports = nextConfig
+`,
+      "utf8",
+    )
+    writeFileSync(
+      join(dir, "app/layout.tsx"),
+      `export default function RootLayout({ children }: { children: React.ReactNode }) {
+  return <html><body>{children}</body></html>
+}
+`,
+      "utf8",
+    )
+
+    await adapter.injectCode(dir, secrets, config)
+    const nextConfig = readFileSync(join(dir, "next.config.js"), "utf8")
+    expect(nextConfig).toContain("withBetterStack(nextConfig)")
+    expect(nextConfig).toMatch(/require\(["']@logtail\/next["']\)/)
+    expect(nextConfig).not.toMatch(/import\s*\{[^}]*withBetterStack/)
   })
 
   it("passes validation when the site ping fails but the monitor exists", async () => {
