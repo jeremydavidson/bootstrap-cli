@@ -136,8 +136,10 @@ const BrevoCreateDomainSchema = z.object({
 const BrevoDomainConfigSchema = z.object({
   domain: z.string().optional(),
   domain_name: z.string().optional(),
-  verified: z.boolean().optional(),
-  authenticated: z.boolean().optional(),
+  verified: z.union([z.boolean(), z.number(), z.string()]).optional()
+    .transform((v) => coerceBrevoFlag(v)),
+  authenticated: z.union([z.boolean(), z.number(), z.string()]).optional()
+    .transform((v) => coerceBrevoFlag(v)),
   dns_records: BrevoDnsRecordsObjectSchema.optional(),
 }).passthrough()
 
@@ -152,14 +154,93 @@ const BrevoSendersListSchema = z.object({
   senders: z.array(BrevoSenderSchema).default([]),
 })
 
+const BrevoDomainListItemSchema = z.object({
+  id: z.union([z.string(), z.number()]).optional(),
+  domain_name: z.string(),
+  authenticated: z.union([z.boolean(), z.number(), z.string()]).optional()
+    .transform((v) => coerceBrevoFlag(v)),
+  verified: z.union([z.boolean(), z.number(), z.string()]).optional()
+    .transform((v) => coerceBrevoFlag(v)),
+}).passthrough()
+
 const BrevoDomainsListSchema = z.object({
-  domains: z.array(z.object({
-    id: z.union([z.string(), z.number()]),
-    domain_name: z.string(),
-    authenticated: z.boolean().optional(),
-    verified: z.boolean().optional(),
-  })).default([]),
-})
+  domains: z.array(BrevoDomainListItemSchema).default([]),
+  count: z.number().optional(),
+  current_page: z.number().optional(),
+  total_pages: z.number().optional(),
+}).passthrough()
+
+/**
+ * Brevo sometimes returns auth flags as booleans, 0/1, or strings.
+ */
+export function coerceBrevoFlag(value: unknown): boolean {
+  if (typeof value === "boolean") {
+    return value
+  }
+  if (typeof value === "number") {
+    return value !== 0
+  }
+  if (typeof value === "string") {
+    const normalized = value.trim().toLowerCase()
+    return normalized === "true" || normalized === "1" || normalized === "yes"
+  }
+  return false
+}
+
+/**
+ * Whether a Brevo domain is ready to reuse for another project.
+ */
+export function isBrevoDomainConfigured(status: {
+  exists: boolean
+  authenticated?: boolean
+  verified?: boolean
+}): boolean {
+  if (!status.exists) {
+    return false
+  }
+  return Boolean(status.authenticated || status.verified)
+}
+
+/**
+ * Best-effort domain list extraction when Zod rejects the Brevo payload.
+ */
+export function extractBrevoDomainList(payload: unknown): Array<{
+  id?: string | number
+  domain_name: string
+  authenticated?: boolean
+  verified?: boolean
+}> {
+  if (!payload || typeof payload !== "object") {
+    return []
+  }
+  const root = payload as Record<string, unknown>
+  const domains = root.domains
+  if (!Array.isArray(domains)) {
+    return []
+  }
+  const results: Array<{
+    id?: string | number
+    domain_name: string
+    authenticated?: boolean
+    verified?: boolean
+  }> = []
+  for (const item of domains) {
+    if (!item || typeof item !== "object") {
+      continue
+    }
+    const row = item as Record<string, unknown>
+    if (typeof row.domain_name !== "string" || row.domain_name.trim().length === 0) {
+      continue
+    }
+    results.push({
+      id: typeof row.id === "string" || typeof row.id === "number" ? row.id : undefined,
+      domain_name: row.domain_name,
+      authenticated: coerceBrevoFlag(row.authenticated),
+      verified: coerceBrevoFlag(row.verified),
+    })
+  }
+  return results
+}
 
 function collectDnsRecord(value: unknown, records: BrevoDnsRecord[]): void {
   if (value == null) {
@@ -491,40 +572,59 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
   }
 
   /**
-   * When the domain is already authenticated in Brevo, confirm reuse and skip DNS prompts.
+   * When the domain is already configured in Brevo, confirm reuse and skip DNS prompts.
    */
   async promptReuseExistingDomain(
     domain: string,
     masterToken: string | undefined,
   ): Promise<BrevoAdapterConfig | undefined> {
-    const apiKey = masterToken?.trim()
+    let apiKey = masterToken?.trim()
     if (!apiKey?.startsWith("xkeysib-")) {
-      return undefined
+      const { isCancel, password } = await import("@clack/prompts")
+      const entered = await password({
+        message: "Brevo API key (needed to check whether this domain is already configured)",
+        validate: (value) => (
+          value && value.trim().startsWith("xkeysib-")
+            ? undefined
+            : "Required — use an API key starting with xkeysib-"
+        ),
+      })
+      if (isCancel(entered) || typeof entered !== "string") {
+        throw new Error("Cancelled")
+      }
+      apiKey = entered.trim()
     }
 
+    const { spinner } = await import("@clack/prompts")
+    const check = spinner()
+    check.start(`Checking Brevo for domain "${domain}"…`)
+
     try {
-      const existing = await withBrevoAuthRetry(
-        () => this.findExistingDomain(domain, apiKey),
+      const status = await withBrevoAuthRetry(
+        () => this.lookupDomainStatus(domain, apiKey),
       )
-      if (!existing) {
-        logger.info(`Brevo domain "${domain}" is not onboarded yet; continuing setup`)
+      if (!status.exists) {
+        check.stop(`Brevo domain "${domain}" is not onboarded yet`)
+        logger.info(`Continuing with full Brevo domain setup for "${domain}"`)
         return undefined
       }
 
-      const detail = await this.getDomainConfig(domain, apiKey)
-      const authenticated = Boolean(
-        detail?.authenticated ?? existing.authenticated,
-      )
-      if (!authenticated) {
-        logger.info(
-          `Brevo domain "${domain}" exists but is not authenticated yet; continuing DNS setup`,
+      if (!isBrevoDomainConfigured(status)) {
+        check.stop(
+          `Brevo domain "${domain}" exists but is not verified/authenticated yet`,
         )
+        logger.info("Continuing DNS setup for that domain")
         return undefined
       }
+
+      check.stop(
+        `Found Brevo domain "${domain}"`
+        + ` (authenticated=${Boolean(status.authenticated)}, verified=${Boolean(status.verified)})`,
+      )
 
       const { confirm, isCancel } = await import("@clack/prompts")
       const reuse = await confirm({
-        message: `Domain "${domain}" is already authenticated in Brevo. Configure this project with it?`,
+        message: `Domain "${domain}" is already configured in Brevo. Configure this project with it?`,
         initialValue: true,
       })
       if (isCancel(reuse)) {
@@ -552,6 +652,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
         brandedSubdomain: "",
       }
     } catch (error) {
+      check.stop(`Could not verify Brevo domain "${domain}"`)
       if (error instanceof Error && error.message === "Cancelled") {
         throw error
       }
@@ -563,6 +664,47 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
         + `${error instanceof Error ? error.message : String(error)}`,
       )
       return undefined
+    }
+  }
+
+  /**
+   * Resolves whether a domain already exists in Brevo and its auth flags.
+   * Prefers GET /senders/domains/{domain} so pagination cannot hide the domain.
+   */
+  async lookupDomainStatus(
+    domain: string,
+    apiKey: string,
+  ): Promise<{
+    exists: boolean
+    authenticated: boolean
+    verified: boolean
+    domainName: string
+  }> {
+    const detail = await this.getDomainConfig(domain, apiKey, { rethrowAuthErrors: true })
+    if (detail) {
+      return {
+        exists: true,
+        authenticated: coerceBrevoFlag(detail.authenticated),
+        verified: coerceBrevoFlag(detail.verified),
+        domainName: detail.domain ?? detail.domain_name ?? domain,
+      }
+    }
+
+    const existing = await this.findExistingDomain(domain, apiKey)
+    if (!existing) {
+      return {
+        exists: false,
+        authenticated: false,
+        verified: false,
+        domainName: domain,
+      }
+    }
+
+    return {
+      exists: true,
+      authenticated: coerceBrevoFlag(existing.authenticated),
+      verified: coerceBrevoFlag(existing.verified),
+      domainName: existing.domain_name,
     }
   }
 
@@ -730,11 +872,11 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
       () => this.upsertDomain(config.domain, apiKey),
     )
     const detail = await this.getDomainConfig(config.domain, apiKey)
-    const authenticated = Boolean(detail?.authenticated)
-    const verified = Boolean(detail?.verified)
-    if (!authenticated) {
+    const authenticated = coerceBrevoFlag(detail?.authenticated)
+    const verified = coerceBrevoFlag(detail?.verified)
+    if (!isBrevoDomainConfigured({ exists: Boolean(detail), authenticated, verified })) {
       throw new Error(
-        `Brevo domain "${config.domain}" is not authenticated yet.`
+        `Brevo domain "${config.domain}" is not verified/authenticated yet.`
         + " Re-run in create mode to finish DNS, or authenticate it in the Brevo dashboard.",
       )
     }
@@ -813,15 +955,30 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
     verified?: boolean
   } | undefined> {
     try {
-      const list = await fetchJson<z.infer<typeof BrevoDomainsListSchema>>(
+      const raw = await fetchJson<unknown>(
         "https://api.brevo.com/v3/senders/domains",
         {
           headers: brevoHeaders(apiKey),
-          schema: BrevoDomainsListSchema,
         },
       )
+      const parsed = BrevoDomainsListSchema.safeParse(raw)
+      const domains = parsed.success
+        ? parsed.data.domains
+        : extractBrevoDomainList(raw)
+      if (!parsed.success) {
+        logger.warn("Brevo domains list schema mismatch; matching domain best-effort")
+      }
       const normalized = domain.trim().toLowerCase()
-      return list.domains.find((item) => item.domain_name.trim().toLowerCase() === normalized)
+      const match = domains.find((item) => item.domain_name.trim().toLowerCase() === normalized)
+      if (!match) {
+        return undefined
+      }
+      return {
+        id: match.id ?? match.domain_name,
+        domain_name: match.domain_name,
+        authenticated: match.authenticated,
+        verified: match.verified,
+      }
     } catch (error) {
       if (isBrevoAuthError(error) || isBrevoUnrecognizedIpError(error)) {
         throw error
@@ -839,6 +996,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
   private async getDomainConfig(
     domain: string,
     apiKey: string,
+    options: { rethrowAuthErrors?: boolean } = {},
   ): Promise<z.infer<typeof BrevoDomainConfigSchema> | undefined> {
     try {
       const raw = await fetchJson<unknown>(
@@ -865,11 +1023,19 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
         : {}
       return {
         domain: typeof root.domain === "string" ? root.domain : domain,
-        verified: Boolean(root.verified),
-        authenticated: Boolean(root.authenticated),
+        verified: coerceBrevoFlag(root.verified),
+        authenticated: coerceBrevoFlag(root.authenticated),
         dns_records: root.dns_records as z.infer<typeof BrevoDnsRecordsObjectSchema> | undefined,
       }
     } catch (error) {
+      if (options.rethrowAuthErrors && (
+        isBrevoAuthError(error) || isBrevoUnrecognizedIpError(error)
+      )) {
+        throw error
+      }
+      if (isNotFoundError(error)) {
+        return undefined
+      }
       logger.debug(
         `Could not fetch Brevo domain config for ${domain}: ${error instanceof Error ? error.message : String(error)}`,
       )
