@@ -15,7 +15,7 @@ import { fetchJson, HttpError } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
-export const BREVO_SECURITY_AUTH_URL = "https://app.brevo.com/security/auth"
+export const BREVO_AUTHORIZED_IPS_URL = "https://app.brevo.com/security/authorised_ips"
 
 const BREVO_UNRECOGNIZED_IP_RE = /unrecogni[sz]ed\s+IP\s+address(?:\s+(\d{1,3}(?:\.\d{1,3}){3}))?/i
 
@@ -341,8 +341,8 @@ export function rewriteBrevoAuthError(error: unknown): Error {
     return new Error(
       `${base.message} — Brevo is blocking this machine's IP`
       + (ip ? ` (${ip})` : "")
-      + `. Authorize it at ${BREVO_SECURITY_AUTH_URL}`
-      + " (Authorized IPs), then continue. This is not an invalid API key.",
+      + `. Add it under Authorised IPs at ${BREVO_AUTHORIZED_IPS_URL}`
+      + ", then re-run. This is not an invalid API key.",
     )
   }
   return new Error(
@@ -353,7 +353,7 @@ export function rewriteBrevoAuthError(error: unknown): Error {
 }
 
 /**
- * On Brevo authorized-IP blocks, open Security settings and retry after confirmation.
+ * On Brevo authorised-IP blocks, open the allowlist page and retry after confirmation.
  */
 export async function withBrevoAuthRetry<T>(
   operation: () => Promise<T>,
@@ -377,23 +377,25 @@ export async function withBrevoAuthRetry<T>(
       const ip = extractBrevoBlockedIp(error)
       logger.warn(
         `Brevo blocked this machine's IP${ip ? ` (${ip})` : ""}.`
-        + ` Authorize it at ${BREVO_SECURITY_AUTH_URL}, then continue.`,
+        + ` Open ${BREVO_AUTHORIZED_IPS_URL}, add that address, save, then confirm to retry.`,
       )
 
       if (!process.stdin.isTTY || attempt === maxAttempts) {
         throw rewriteBrevoAuthError(error)
       }
 
-      openBrowser(BREVO_SECURITY_AUTH_URL)
+      openBrowser(BREVO_AUTHORIZED_IPS_URL)
       const { confirm, isCancel } = await import("@clack/prompts")
       const ready = await confirm({
-        message: "Authorized this IP in Brevo Security? Continue when the address is listed.",
+        message: ip
+          ? `Added ${ip} at Brevo Authorised IPs? Confirm to retry the API call.`
+          : "Added this machine's IP at Brevo Authorised IPs? Confirm to retry the API call.",
         initialValue: true,
       })
       if (isCancel(ready) || !ready) {
         throw rewriteBrevoAuthError(error)
       }
-      logger.info("Retrying Brevo API after IP authorization…")
+      logger.info("Retrying Brevo API after authorised IP update…")
     }
   }
 

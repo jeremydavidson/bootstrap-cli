@@ -280,7 +280,7 @@ describe("Brevo domain onboarding", () => {
 
   it("distinguishes Brevo authorized-IP 401s from invalid API keys", async () => {
     const {
-      BREVO_SECURITY_AUTH_URL,
+      BREVO_AUTHORIZED_IPS_URL,
       extractBrevoBlockedIp,
       isBrevoUnrecognizedIpError,
       rewriteBrevoAuthError,
@@ -299,7 +299,7 @@ describe("Brevo domain onboarding", () => {
     const rewritten = rewriteBrevoAuthError(ipError)
     expect(rewritten.message).toContain("blocking this machine's IP")
     expect(rewritten.message).toContain("97.115.195.209")
-    expect(rewritten.message).toContain(BREVO_SECURITY_AUTH_URL)
+    expect(rewritten.message).toContain(BREVO_AUTHORIZED_IPS_URL)
     expect(rewritten.message).not.toMatch(/invalid or revoked/i)
 
     const keyError = new HttpError(
@@ -333,7 +333,7 @@ describe("Brevo domain onboarding", () => {
         },
         "xkeysib-test",
       ),
-    ).rejects.toThrow(/blocking this machine's IP|Authorize it at/)
+    ).rejects.toThrow(/blocking this machine's IP|Authorised IPs/)
   })
 
   it("extracts DNS records when status is numeric", () => {
