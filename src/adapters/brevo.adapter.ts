@@ -13,7 +13,7 @@ import {
 import { upsertEnvVars } from "../engine/env.js"
 import { fetchJson, HttpError } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
-import type { ServiceAdapter } from "./base.js"
+import type { PromptOptionsContext, ServiceAdapter } from "./base.js"
 
 export const BREVO_AUTHORIZED_IPS_URL = "https://app.brevo.com/security/authorised_ips"
 
@@ -21,6 +21,7 @@ const BREVO_UNRECOGNIZED_IP_RE = /unrecogni[sz]ed\s+IP\s+address(?:\s+(\d{1,3}(?
 
 export const BrevoAdapterConfigSchema = z.object({
   enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("create"),
   domain: z.string().min(1),
   fromEmail: z.string().email().optional(),
   fromName: z.string().min(1).default("Bootstrap"),
@@ -421,17 +422,25 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
   readonly name = "Brevo"
   readonly category = "email" as const
   readonly packages = ["@getbrevo/brevo"]
+  readonly promptTokenBeforeOptions = true
 
-  async promptOptions(): Promise<BrevoAdapterConfig> {
+  async promptOptions(context?: PromptOptionsContext): Promise<BrevoAdapterConfig> {
     const { confirm, isCancel, text } = await import("@clack/prompts")
-    const domain = await text({
+    const domainResult = await text({
       message: "Domain to onboard in Brevo (unlimited domains per account)",
       placeholder: "example.com",
       validate: (v) => (v && v.length > 0 ? undefined : "Required"),
     })
-    if (typeof domain !== "string") {
+    if (typeof domainResult !== "string") {
       throw new Error("Cancelled")
     }
+    const domain = domainResult.trim().toLowerCase()
+
+    const reused = await this.promptReuseExistingDomain(domain, context?.masterToken)
+    if (reused) {
+      return reused
+    }
+
     const fromEmail = await text({
       message: "Default from email (optional — created as a Brevo sender if provided)",
       placeholder: `hello@${domain}`,
@@ -465,6 +474,7 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
 
     return {
       enabled: true,
+      mode: "create",
       domain,
       fromEmail: typeof fromEmail === "string" && fromEmail.includes("@")
         ? fromEmail
@@ -480,6 +490,82 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
     }
   }
 
+  /**
+   * When the domain is already authenticated in Brevo, confirm reuse and skip DNS prompts.
+   */
+  async promptReuseExistingDomain(
+    domain: string,
+    masterToken: string | undefined,
+  ): Promise<BrevoAdapterConfig | undefined> {
+    const apiKey = masterToken?.trim()
+    if (!apiKey?.startsWith("xkeysib-")) {
+      return undefined
+    }
+
+    try {
+      const existing = await withBrevoAuthRetry(
+        () => this.findExistingDomain(domain, apiKey),
+      )
+      if (!existing) {
+        logger.info(`Brevo domain "${domain}" is not onboarded yet; continuing setup`)
+        return undefined
+      }
+
+      const detail = await this.getDomainConfig(domain, apiKey)
+      const authenticated = Boolean(
+        detail?.authenticated ?? existing.authenticated,
+      )
+      if (!authenticated) {
+        logger.info(
+          `Brevo domain "${domain}" exists but is not authenticated yet; continuing DNS setup`,
+        )
+        return undefined
+      }
+
+      const { confirm, isCancel } = await import("@clack/prompts")
+      const reuse = await confirm({
+        message: `Domain "${domain}" is already authenticated in Brevo. Configure this project with it?`,
+        initialValue: true,
+      })
+      if (isCancel(reuse)) {
+        throw new Error("Cancelled")
+      }
+      if (!reuse) {
+        return undefined
+      }
+
+      const sender = await this.findPreferredSender(domain, apiKey)
+      const fromEmail = sender?.email?.trim() || `hello@${domain}`
+      const fromName = sender?.name?.trim() || "Bootstrap"
+      logger.success(
+        `Using existing Brevo domain ${domain}`
+        + (sender?.email ? ` (sender ${fromEmail})` : ""),
+      )
+
+      return {
+        enabled: true,
+        mode: "existing",
+        domain,
+        fromEmail,
+        fromName,
+        applyDnsViaCloudflare: false,
+        brandedSubdomain: "",
+      }
+    } catch (error) {
+      if (error instanceof Error && error.message === "Cancelled") {
+        throw error
+      }
+      if (isBrevoAuthError(error) || isBrevoUnrecognizedIpError(error)) {
+        throw rewriteBrevoAuthError(error)
+      }
+      logger.warn(
+        `Could not verify existing Brevo domain "${domain}": `
+        + `${error instanceof Error ? error.message : String(error)}`,
+      )
+      return undefined
+    }
+  }
+
   async provision(
     config: BrevoAdapterConfig,
     masterToken: string,
@@ -491,6 +577,10 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
         + " https://app.brevo.com/settings/keys/api (starts with xkeysib-)."
         + " SMTP keys / partner keys are not valid for the REST API.",
       )
+    }
+
+    if (config.mode === "existing") {
+      return this.provisionExisting(config, apiKey)
     }
 
     logger.info(`Onboarding Brevo domain "${config.domain}"…`)
@@ -627,6 +717,47 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
     }
   }
 
+  /**
+   * Reuses an already-authenticated Brevo domain and wires project secrets only.
+   */
+  private async provisionExisting(
+    config: BrevoAdapterConfig,
+    apiKey: string,
+  ): Promise<BrevoSecrets> {
+    logger.info(`Using existing Brevo domain "${config.domain}"…`)
+
+    const created = await withBrevoAuthRetry(
+      () => this.upsertDomain(config.domain, apiKey),
+    )
+    const detail = await this.getDomainConfig(config.domain, apiKey)
+    const authenticated = Boolean(detail?.authenticated)
+    const verified = Boolean(detail?.verified)
+    if (!authenticated) {
+      throw new Error(
+        `Brevo domain "${config.domain}" is not authenticated yet.`
+        + " Re-run in create mode to finish DNS, or authenticate it in the Brevo dashboard.",
+      )
+    }
+
+    const dnsRecords = toDnsRecords(detail?.dns_records ?? created.dns_records)
+    const fromEmail = config.fromEmail ?? `hello@${config.domain}`
+    const senderId = await this.upsertSender(fromEmail, config.fromName, apiKey)
+
+    logger.success(`Brevo already configured for ${created.domain_name}; wiring this project`)
+
+    return {
+      apiKey,
+      domainId: String(created.id),
+      domainName: created.domain_name,
+      authenticated,
+      verified,
+      dnsRecords,
+      senderId,
+      fromEmail,
+      dnsAppliedViaCloudflare: false,
+    }
+  }
+
   private async upsertDomain(
     domain: string,
     apiKey: string,
@@ -675,7 +806,12 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
   private async findExistingDomain(
     domain: string,
     apiKey: string,
-  ): Promise<{ id: string | number; domain_name: string } | undefined> {
+  ): Promise<{
+    id: string | number
+    domain_name: string
+    authenticated?: boolean
+    verified?: boolean
+  } | undefined> {
     try {
       const list = await fetchJson<z.infer<typeof BrevoDomainsListSchema>>(
         "https://api.brevo.com/v3/senders/domains",
@@ -803,6 +939,33 @@ export class BrevoAdapter implements ServiceAdapter<BrevoAdapterConfig, BrevoSec
       }
       logger.warn(
         `Brevo sender ${fromEmail} could not be created: ${error instanceof Error ? error.message : String(error)}`,
+      )
+      return undefined
+    }
+  }
+
+  private async findPreferredSender(
+    domain: string,
+    apiKey: string,
+  ): Promise<z.infer<typeof BrevoSenderSchema> | undefined> {
+    try {
+      const list = await fetchJson<z.infer<typeof BrevoSendersListSchema>>(
+        `https://api.brevo.com/v3/senders?domain=${encodeURIComponent(domain)}`,
+        {
+          headers: brevoHeaders(apiKey),
+          schema: BrevoSendersListSchema,
+        },
+      )
+      const normalizedDomain = domain.trim().toLowerCase()
+      const matching = list.senders.filter((sender) => {
+        const email = sender.email?.trim().toLowerCase()
+        return Boolean(email?.endsWith(`@${normalizedDomain}`))
+      })
+      return matching.find((sender) => sender.active !== false) ?? matching[0]
+    } catch (error) {
+      logger.debug(
+        `Could not list Brevo senders for ${domain}: `
+        + `${error instanceof Error ? error.message : String(error)}`,
       )
       return undefined
     }

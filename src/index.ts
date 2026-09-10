@@ -83,21 +83,33 @@ async function promptInteractiveConfig(
       continue
     }
     p.log.step(`Configure ${adapter.name}`)
-    const serviceConfig = await adapter.promptOptions()
-    services[id] = serviceConfig
 
     const hint = TOKEN_HINTS[id]
-    const token = await p.password({
-      message: hint
-        ? `${adapter.name} token (${hint})`
-        : `${adapter.name} master / org API token`,
-      validate: (v) => (v && v.length > 0 ? undefined : "Required"),
-    })
-    if (p.isCancel(token)) {
-      p.cancel("Cancelled.")
-      process.exit(0)
+    const promptToken = async (): Promise<string> => {
+      const token = await p.password({
+        message: hint
+          ? `${adapter.name} token (${hint})`
+          : `${adapter.name} master / org API token`,
+        validate: (v) => (v && v.length > 0 ? undefined : "Required"),
+      })
+      if (p.isCancel(token)) {
+        p.cancel("Cancelled.")
+        process.exit(0)
+      }
+      return token
     }
-    tokens[id] = token
+
+    if (adapter.promptTokenBeforeOptions) {
+      const token = await promptToken()
+      tokens[id] = token
+      const serviceConfig = await adapter.promptOptions({ masterToken: token })
+      services[id] = serviceConfig
+      continue
+    }
+
+    const serviceConfig = await adapter.promptOptions()
+    services[id] = serviceConfig
+    tokens[id] = await promptToken()
   }
 
   const walkthrough =

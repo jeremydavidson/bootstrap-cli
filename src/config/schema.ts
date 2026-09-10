@@ -51,6 +51,7 @@ export const ResendServiceConfigSchema = z.object({
 
 export const BrevoServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("create"),
   domain: z.string().min(1),
   fromEmail: z.string().email().optional(),
   fromName: z.string().min(1).default("Bootstrap"),

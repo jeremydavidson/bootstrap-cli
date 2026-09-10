@@ -336,6 +336,85 @@ describe("Brevo domain onboarding", () => {
     ).rejects.toThrow(/blocking this machine's IP|Authorised IPs/)
   })
 
+  it("reuses an authenticated Brevo domain without DNS prompts", async () => {
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input)
+      const method = (init?.method ?? "GET").toUpperCase()
+
+      if (url.endsWith("/senders/domains") && method === "GET") {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            domains: [{
+              id: 42,
+              domain_name: "disruptdev.com",
+              authenticated: true,
+              verified: true,
+            }],
+          }),
+        }
+      }
+
+      if (url.includes("/senders/domains/disruptdev.com") && method === "GET") {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            domain: "disruptdev.com",
+            verified: true,
+            authenticated: true,
+            dns_records: {
+              brevo_code: {
+                type: "TXT",
+                host_name: "",
+                value: "brevo-code:abc",
+                status: true,
+              },
+            },
+          }),
+        }
+      }
+
+      if (url.includes("/v3/senders?") && method === "GET") {
+        return {
+          ok: true,
+          status: 200,
+          text: async () => JSON.stringify({
+            senders: [{
+              id: 9,
+              email: "hello@disruptdev.com",
+              name: "Disrupt Dev",
+              active: true,
+            }],
+          }),
+        }
+      }
+
+      throw new Error(`Unexpected ${method} ${url}`)
+    }) as unknown as typeof fetch
+
+    const { BrevoAdapter } = await import("../src/adapters/brevo.adapter.js")
+    const adapter = new BrevoAdapter()
+    const secrets = await adapter.provision(
+      {
+        enabled: true,
+        mode: "existing",
+        domain: "disruptdev.com",
+        fromEmail: "hello@disruptdev.com",
+        fromName: "Disrupt Dev",
+        applyDnsViaCloudflare: false,
+        brandedSubdomain: "",
+      },
+      "xkeysib-test",
+    )
+
+    expect(secrets.domainName).toBe("disruptdev.com")
+    expect(secrets.authenticated).toBe(true)
+    expect(secrets.senderId).toBe("9")
+    expect(secrets.dnsAppliedViaCloudflare).toBe(false)
+  })
+
   it("extracts DNS records when status is numeric", () => {
     const records = extractBrevoDnsRecords({
       domain: "hnvy.com",
