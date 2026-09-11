@@ -3,6 +3,7 @@ import { z } from "zod"
 export const ServiceCategorySchema = z.enum([
   "observability",
   "email",
+  "sms",
   "analytics",
   "auth",
   "database",
@@ -16,6 +17,8 @@ export const ServiceIdSchema = z.enum([
   "posthog",
   "resend",
   "brevo",
+  "twilio",
+  "telnyx",
   "betterstack",
   "turso",
   "grafana",
@@ -23,6 +26,11 @@ export const ServiceIdSchema = z.enum([
 ])
 
 export type ServiceId = z.infer<typeof ServiceIdSchema>
+
+const E164PhoneSchema = z.string().regex(
+  /^\+[1-9]\d{7,14}$/,
+  "Use E.164 format like +15551234567",
+)
 
 export const SentryServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
@@ -60,6 +68,28 @@ export const BrevoServiceConfigSchema = z.object({
   applyDnsViaCloudflare: z.boolean().default(true),
   cloudflareApiToken: z.string().min(1).optional(),
   brandedSubdomain: z.string().optional(),
+})
+
+export const TwilioServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("existing"),
+  accountSid: z.string().min(1).regex(/^AC[0-9a-fA-F]{32}$/, "Twilio Account SID looks like ACxxxxxxxx"),
+  phoneNumber: E164PhoneSchema.optional(),
+  areaCode: z.string().regex(/^\d{3}$/).optional(),
+  countryCode: z.string().length(2).default("US"),
+  friendlyName: z.string().min(1).default("bootstrap-cli"),
+  testPhone: E164PhoneSchema.optional(),
+})
+
+export const TelnyxServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("existing"),
+  phoneNumber: E164PhoneSchema.optional(),
+  areaCode: z.string().regex(/^\d{3}$/).optional(),
+  countryCode: z.string().length(2).default("US"),
+  messagingProfileName: z.string().min(1).default("bootstrap-cli"),
+  messagingProfileId: z.string().min(1).optional(),
+  testPhone: E164PhoneSchema.optional(),
 })
 
 export const BetterStackServiceConfigSchema = z.object({
@@ -119,6 +149,8 @@ export const MasterTokensSchema = z.object({
   posthog: z.string().min(1).optional(),
   resend: z.string().min(1).optional(),
   brevo: z.string().min(1).optional(),
+  twilio: z.string().min(1).optional(),
+  telnyx: z.string().min(1).optional(),
   betterstack: z.string().min(1).optional(),
   turso: z.string().min(1).optional(),
   grafana: z.string().min(1).optional(),
@@ -132,6 +164,8 @@ export const ServicesConfigSchema = z.object({
   posthog: PostHogServiceConfigSchema.optional(),
   resend: ResendServiceConfigSchema.optional(),
   brevo: BrevoServiceConfigSchema.optional(),
+  twilio: TwilioServiceConfigSchema.optional(),
+  telnyx: TelnyxServiceConfigSchema.optional(),
   betterstack: BetterStackServiceConfigSchema.optional(),
   turso: TursoServiceConfigSchema.optional(),
   grafana: GrafanaServiceConfigSchema.optional(),

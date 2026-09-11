@@ -12,7 +12,7 @@ import {
 export { HARNESS_PLATFORM_IDS } from "./test-harness-sources.js"
 
 export const HARNESS_FORBIDDEN_IMPORT_RE =
-  /from ["'](@sentry\/nextjs|@sentry\/[^"']+|posthog-js|posthog-node|@logtail\/next|@getbrevo\/brevo|resend|@libsql\/client|@vercel\/otel|@opentelemetry\/[^"']+)["']/
+  /from ["'](@sentry\/nextjs|@sentry\/[^"']+|posthog-js|posthog-node|@logtail\/next|@getbrevo\/brevo|resend|twilio|telnyx|@libsql\/client|@vercel\/otel|@opentelemetry\/[^"']+)["']/
 
 /**
  * Resolves App Router root for app/ or src/app layouts.

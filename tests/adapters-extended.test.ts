@@ -41,7 +41,9 @@ import { NewRelicAdapter } from "../src/adapters/newrelic.adapter.js"
 import { PostHogAdapter } from "../src/adapters/posthog.adapter.js"
 import { ResendAdapter } from "../src/adapters/resend.adapter.js"
 import { SentryAdapter } from "../src/adapters/sentry.adapter.js"
+import { TelnyxAdapter } from "../src/adapters/telnyx.adapter.js"
 import { TursoAdapter } from "../src/adapters/turso.adapter.js"
+import { TwilioAdapter } from "../src/adapters/twilio.adapter.js"
 import {
   createProject,
   ensureDefaultImport,
@@ -79,7 +81,9 @@ describe("adapter registry", () => {
       "posthog",
       "resend",
       "sentry",
+      "telnyx",
       "turso",
+      "twilio",
     ])
   })
 })
@@ -249,6 +253,306 @@ describe("Resend validate inject walkthrough", () => {
 
     const walkthrough = await adapter.getWalkthroughData(secrets, config)
     expect(walkthrough.liveStatus.dnsStatus).toBe("verified")
+  })
+})
+
+describe("Twilio validate inject walkthrough", () => {
+  const accountSid = "ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+
+  it("skips SMS when no test recipient is set", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ sid: accountSid, status: "active" }),
+    }) as unknown as typeof fetch
+
+    const adapter = new TwilioAdapter()
+    const result = await adapter.validate(
+      {
+        accountSid,
+        authToken: "auth",
+        phoneNumber: "+15551234567",
+        phoneNumberSid: "PNaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      },
+      {
+        enabled: true,
+        mode: "existing",
+        accountSid,
+        phoneNumber: "+15551234567",
+        countryCode: "US",
+        friendlyName: "bootstrap-cli",
+      },
+    )
+    expect(result.success).toBe(true)
+    expect(result.details).toContain("Skipped")
+  })
+
+  it("provisions an existing number, injects helpers, and walks through", async () => {
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ sid: accountSid, status: "active" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          incoming_phone_numbers: [{
+            sid: "PNaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            phone_number: "+15551234567",
+          }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          sid: "SKaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          secret: "secret",
+          friendly_name: "bootstrap-cli",
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ sid: "SMaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          sid: "PNaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          phone_number: "+15551234567",
+        }),
+      }) as unknown as typeof fetch
+
+    const adapter = new TwilioAdapter()
+    const config = {
+      enabled: true,
+      mode: "existing" as const,
+      accountSid,
+      phoneNumber: "+15551234567",
+      countryCode: "US",
+      friendlyName: "bootstrap-cli",
+      testPhone: "+15557654321",
+    }
+
+    const secrets = await adapter.provision(config, "auth-token")
+    expect(secrets.phoneNumber).toBe("+15551234567")
+    expect(secrets.apiKeySid).toBe("SKaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-twilio-"))
+    await adapter.injectCode(dir, secrets, config)
+    expect(readFileSync(join(dir, "lib/twilio.ts"), "utf8")).toContain("twilio")
+    expect(readFileSync(join(dir, ".env.local"), "utf8")).toContain("TWILIO_ACCOUNT_SID")
+
+    const validation = await adapter.validate(secrets, config)
+    expect(validation.success).toBe(true)
+    expect(validation.details).toContain("Queued test SMS")
+
+    const walkthrough = await adapter.getWalkthroughData(secrets, config)
+    expect(walkthrough.dashboardUrl).toContain("twilio.com")
+    expect(walkthrough.resourceName).toBe("+15551234567")
+  })
+
+  it("purchases a local number in create mode", async () => {
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ sid: accountSid, status: "active" }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          available_phone_numbers: [{ phone_number: "+14155550100" }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          sid: "PNbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          phone_number: "+14155550100",
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          sid: "SKbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+          secret: "secret-2",
+        }),
+      }) as unknown as typeof fetch
+
+    const adapter = new TwilioAdapter()
+    const secrets = await adapter.provision(
+      {
+        enabled: true,
+        mode: "create",
+        accountSid,
+        areaCode: "415",
+        countryCode: "US",
+        friendlyName: "bootstrap-cli",
+      },
+      "auth-token",
+    )
+    expect(secrets.phoneNumber).toBe("+14155550100")
+    expect(secrets.phoneNumberSid).toBe("PNbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+  })
+})
+
+describe("Telnyx validate inject walkthrough", () => {
+  it("skips SMS when no test recipient is set", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => JSON.stringify({ data: { id: "profile_1", name: "bootstrap-cli" } }),
+    }) as unknown as typeof fetch
+
+    const adapter = new TelnyxAdapter()
+    const result = await adapter.validate(
+      {
+        apiKey: "KEY_test",
+        phoneNumber: "+15551234567",
+        phoneNumberId: "number_1",
+        messagingProfileId: "profile_1",
+      },
+      {
+        enabled: true,
+        mode: "existing",
+        phoneNumber: "+15551234567",
+        countryCode: "US",
+        messagingProfileName: "bootstrap-cli",
+      },
+    )
+    expect(result.success).toBe(true)
+    expect(result.details).toContain("Skipped")
+  })
+
+  it("provisions an existing number, injects helpers, and walks through", async () => {
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          data: [{ id: "profile_1", name: "bootstrap-cli" }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          data: [{
+            id: "number_1",
+            phone_number: "+15551234567",
+            messaging_profile_id: "profile_1",
+          }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ data: { id: "msg_1" } }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          data: {
+            id: "number_1",
+            phone_number: "+15551234567",
+            messaging_profile_id: "profile_1",
+          },
+        }),
+      }) as unknown as typeof fetch
+
+    const adapter = new TelnyxAdapter()
+    const config = {
+      enabled: true,
+      mode: "existing" as const,
+      phoneNumber: "+15551234567",
+      countryCode: "US",
+      messagingProfileName: "bootstrap-cli",
+      testPhone: "+15557654321",
+    }
+
+    const secrets = await adapter.provision(config, "KEY_test")
+    expect(secrets.messagingProfileId).toBe("profile_1")
+    expect(secrets.phoneNumber).toBe("+15551234567")
+
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-telnyx-"))
+    await adapter.injectCode(dir, secrets, config)
+    expect(readFileSync(join(dir, "lib/telnyx.ts"), "utf8")).toContain("Telnyx")
+    expect(readFileSync(join(dir, ".env.local"), "utf8")).toContain("TELNYX_API_KEY")
+
+    const validation = await adapter.validate(secrets, config)
+    expect(validation.success).toBe(true)
+    expect(validation.details).toContain("Queued test SMS")
+
+    const walkthrough = await adapter.getWalkthroughData(secrets, config)
+    expect(walkthrough.dashboardUrl).toContain("telnyx.com")
+    expect(walkthrough.resourceName).toBe("+15551234567")
+  })
+
+  it("orders a number in create mode when no profile exists", async () => {
+    globalThis.fetch = vi.fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({ data: [] }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          data: { id: "profile_new", name: "bootstrap-cli" },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          data: [{ phone_number: "+14155550123" }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          data: {
+            id: "order_1",
+            phone_numbers: [{ phone_number: "+14155550123", id: "number_new" }],
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: async () => JSON.stringify({
+          data: [{
+            id: "number_new",
+            phone_number: "+14155550123",
+            messaging_profile_id: "profile_new",
+          }],
+        }),
+      }) as unknown as typeof fetch
+
+    const adapter = new TelnyxAdapter()
+    const secrets = await adapter.provision(
+      {
+        enabled: true,
+        mode: "create",
+        areaCode: "415",
+        countryCode: "US",
+        messagingProfileName: "bootstrap-cli",
+      },
+      "KEY_test",
+    )
+    expect(secrets.phoneNumber).toBe("+14155550123")
+    expect(secrets.messagingProfileId).toBe("profile_new")
   })
 })
 
@@ -1941,6 +2245,8 @@ describe("runner persistence and full pipeline", () => {
     expect(readFileSync(join(dir, "lib/startup-platforms.ts"), "utf8")).toContain("\"sentry\"")
     expect(readFileSync(join(dir, "app/platform-lab/page.tsx"), "utf8")).toContain("turso")
     expect(readFileSync(join(dir, "app/api/platform-lab/route.ts"), "utf8")).toContain("api.resend.com")
+    expect(readFileSync(join(dir, "app/api/platform-lab/route.ts"), "utf8")).toContain("api.twilio.com")
+    expect(readFileSync(join(dir, "app/api/platform-lab/route.ts"), "utf8")).toContain("api.telnyx.com")
   })
 
   it("continues provisioning after a vendor API failure", async () => {

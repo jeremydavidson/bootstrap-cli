@@ -29,6 +29,23 @@
       "applyDnsViaCloudflare": false,
       "brandedSubdomain": ""
     },
+    "twilio": {
+      "enabled": false,
+      "mode": "existing",
+      "accountSid": "ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "phoneNumber": "+15551234567",
+      "countryCode": "US",
+      "friendlyName": "bootstrap-cli",
+      "testPhone": "+15557654321"
+    },
+    "telnyx": {
+      "enabled": false,
+      "mode": "existing",
+      "phoneNumber": "+15551234567",
+      "countryCode": "US",
+      "messagingProfileName": "bootstrap-cli",
+      "testPhone": "+15557654321"
+    },
     "betterstack": {
       "enabled": true,
       "monitorUrl": "https://example.com/health",
@@ -50,6 +67,8 @@
     "posthog": "REPLACE_ME",
     "resend": "REPLACE_ME",
     "brevo": "REPLACE_ME",
+    "twilio": "REPLACE_ME",
+    "telnyx": "REPLACE_ME",
     "betterstack": "REPLACE_ME",
     "turso": "REPLACE_ME"
   },

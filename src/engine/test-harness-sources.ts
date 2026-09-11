@@ -3,6 +3,8 @@ export const HARNESS_PLATFORM_IDS = [
   "posthog",
   "resend",
   "brevo",
+  "twilio",
+  "telnyx",
   "betterstack",
   "turso",
   "grafana",
@@ -26,6 +28,8 @@ const PLATFORMS = [
   { id: "posthog", label: "PostHog" },
   { id: "resend", label: "Resend" },
   { id: "brevo", label: "Brevo" },
+  { id: "twilio", label: "Twilio" },
+  { id: "telnyx", label: "Telnyx" },
   { id: "betterstack", label: "Better Stack" },
   { id: "turso", label: "Turso" },
   { id: "grafana", label: "Grafana" },
@@ -110,6 +114,16 @@ const PLATFORMS = [
     id: "brevo",
     label: "Brevo",
     proof: "Transactional email delivery",
+  },
+  {
+    id: "twilio",
+    label: "Twilio",
+    proof: "Transactional SMS delivery",
+  },
+  {
+    id: "telnyx",
+    label: "Telnyx",
+    proof: "Transactional SMS delivery",
   },
   {
     id: "betterstack",
@@ -242,6 +256,32 @@ const PLATFORMS = {
       "If it fails, the form shows the API error (invalid sender or unverified domain).",
     ],
   },
+  twilio: {
+    eyebrow: "SMS",
+    title: "Twilio",
+    summary:
+      "Send a real SMS from TWILIO_PHONE_NUMBER through the Twilio Messages API. Missing env vars show as not configured.",
+    dashboardHref: "https://console.twilio.com/us1/monitor/logs/sms",
+    dashboardLabel: "Open Twilio SMS logs",
+    lookFor: [
+      "A text on the recipient handset from TWILIO_PHONE_NUMBER.",
+      "A matching row in Twilio Monitor → Logs → Messaging.",
+      "If env vars are missing, the banner lists TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, and TWILIO_PHONE_NUMBER.",
+    ],
+  },
+  telnyx: {
+    eyebrow: "SMS",
+    title: "Telnyx",
+    summary:
+      "Send a real SMS from TELNYX_PHONE_NUMBER through the Telnyx Messages API. Missing env vars show as not configured.",
+    dashboardHref: "https://portal.telnyx.com/#/app/message-activity",
+    dashboardLabel: "Open Telnyx message activity",
+    lookFor: [
+      "A text on the recipient handset from TELNYX_PHONE_NUMBER.",
+      "A matching row in Telnyx Messaging → Message Activity.",
+      "If env vars are missing, the banner lists TELNYX_API_KEY and TELNYX_PHONE_NUMBER.",
+    ],
+  },
   betterstack: {
     eyebrow: "Observability",
     title: "Better Stack",
@@ -319,6 +359,10 @@ function isEmail(value: string): boolean {
   const at = value.indexOf("@")
   const dot = value.lastIndexOf(".")
   return at > 0 && dot > at + 1 && dot < value.length - 1 && !value.includes(" ")
+}
+
+function isE164(value: string): boolean {
+  return /^\\+[1-9]\\d{7,14}$/.test(value)
 }
 
 async function readProof(response: Response): Promise<string> {
@@ -560,6 +604,71 @@ function EmailProof({
   )
 }
 
+function SmsProof({
+  platform,
+  disabled,
+}: {
+  platform: "twilio" | "telnyx"
+  disabled: boolean
+}) {
+  const [phone, setPhone] = useState("")
+  const [status, setStatus] = useState<"idle" | "pending" | "ok" | "err">("idle")
+  const [detail, setDetail] = useState("")
+
+  async function handleSubmit(event: { preventDefault: () => void }) {
+    event.preventDefault()
+    if (!isE164(phone)) {
+      setStatus("err")
+      setDetail("Enter an E.164 phone number like +15551234567")
+      return
+    }
+    setStatus("pending")
+    setDetail("Sending…")
+    try {
+      const result = await postProof(platform, "send-sms", { to: phone })
+      setStatus("ok")
+      setDetail(result)
+    } catch (error) {
+      setStatus("err")
+      setDetail(error instanceof Error ? error.message : "Send failed")
+    }
+  }
+
+  const tone =
+    status === "ok"
+      ? "text-emerald-600 dark:text-emerald-400"
+      : status === "err"
+        ? "text-rose-600 dark:text-rose-400"
+        : "text-zinc-500"
+
+  return (
+    <form onSubmit={handleSubmit} className="flex flex-col gap-4">
+      <label className="flex flex-col gap-2 text-sm text-zinc-600 dark:text-zinc-400">
+        Recipient phone (E.164)
+        <input
+          type="tel"
+          name="to"
+          required
+          value={phone}
+          onChange={(event) => setPhone(event.target.value)}
+          placeholder="+15551234567"
+          className="rounded-xl border border-zinc-200 bg-white px-3 py-2 text-zinc-950 outline-none ring-violet-500/40 focus:ring-2 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-50"
+        />
+      </label>
+      <button
+        type="submit"
+        disabled={disabled || status === "pending"}
+        className="w-fit rounded-full bg-zinc-950 px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50 dark:bg-white dark:text-zinc-950"
+      >
+        {status === "pending" ? "Sending…" : "Send proof SMS"}
+      </button>
+      {detail ? (
+        <p className={"font-mono text-xs leading-5 " + tone}>{detail}</p>
+      ) : null}
+    </form>
+  )
+}
+
 function PlatformActions({
   platform,
   configured,
@@ -625,6 +734,14 @@ function PlatformActions({
 
   if (platform === "brevo") {
     return <EmailProof platform="brevo" disabled={!configured} />
+  }
+
+  if (platform === "twilio") {
+    return <SmsProof platform="twilio" disabled={!configured} />
+  }
+
+  if (platform === "telnyx") {
+    return <SmsProof platform="telnyx" disabled={!configured} />
   }
 
   if (platform === "betterstack") {
@@ -740,7 +857,7 @@ export default function PlatformLabPage() {
           Unknown platform
         </h1>
         <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
-          Use the header to open Sentry, PostHog, Resend, Brevo, Better Stack, Turso, Grafana, or New Relic.
+          Use the header to open Sentry, PostHog, Resend, Brevo, Twilio, Telnyx, Better Stack, Turso, Grafana, or New Relic.
         </p>
       </div>
     )
@@ -845,6 +962,10 @@ function isEmail(value: string): boolean {
   const at = value.indexOf("@")
   const dot = value.lastIndexOf(".")
   return at > 0 && dot > at + 1 && dot < value.length - 1 && !value.includes(" ")
+}
+
+function isE164(value: string): boolean {
+  return /^\\+[1-9]\\d{7,14}$/.test(value)
 }
 
 function jsonError(detail: string, status: number, extra?: Record<string, unknown>) {
@@ -1055,6 +1176,20 @@ function platformStatus(): Record<string, PlatformStatus> {
       requiredAll: ["BREVO_API_KEY", "BREVO_FROM_EMAIL"],
     },
     {
+      id: "twilio",
+      requiredAny: [],
+      requiredAll: [
+        "TWILIO_ACCOUNT_SID",
+        "TWILIO_AUTH_TOKEN",
+        "TWILIO_PHONE_NUMBER",
+      ],
+    },
+    {
+      id: "telnyx",
+      requiredAny: [],
+      requiredAll: ["TELNYX_API_KEY", "TELNYX_PHONE_NUMBER"],
+    },
+    {
       id: "betterstack",
       requiredAny: [],
       requiredAll: [
@@ -1211,6 +1346,80 @@ async function handleBrevo(to: string): Promise<Response> {
     return jsonError(result.text.slice(0, 280) || "Brevo send failed", 502)
   }
   return Response.json({ ok: true, detail: "Queued transactional email via Brevo" })
+}
+
+async function handleTwilio(to: string): Promise<Response> {
+  const accountSid = readEnv("TWILIO_ACCOUNT_SID")
+  const authToken = readEnv("TWILIO_AUTH_TOKEN")
+  const from = readEnv("TWILIO_PHONE_NUMBER")
+  const missing = [
+    !accountSid ? "TWILIO_ACCOUNT_SID" : "",
+    !authToken ? "TWILIO_AUTH_TOKEN" : "",
+    !from ? "TWILIO_PHONE_NUMBER" : "",
+  ].filter(Boolean)
+  if (missing.length > 0) {
+    return jsonError("Not configured: " + missing.join(", ") + " is not set", 412, { missing })
+  }
+  if (!isE164(to)) {
+    return jsonError("Enter an E.164 phone number like +15551234567", 400)
+  }
+  const basic = Buffer.from(accountSid + ":" + authToken).toString("base64")
+  const body = new URLSearchParams({
+    From: from,
+    To: to,
+    Body: "Platform lab proof from Twilio",
+  }).toString()
+  const result = await postJson(
+    "https://api.twilio.com/2010-04-01/Accounts/" + accountSid + "/Messages.json",
+    {
+      method: "POST",
+      headers: {
+        Authorization: "Basic " + basic,
+        "Content-Type": "application/x-www-form-urlencoded",
+      },
+      body,
+    },
+  )
+  if (!result.ok) {
+    return jsonError(result.text.slice(0, 280) || "Twilio send failed", 502)
+  }
+  return Response.json({ ok: true, detail: "Queued SMS via Twilio" })
+}
+
+async function handleTelnyx(to: string): Promise<Response> {
+  const apiKey = readEnv("TELNYX_API_KEY")
+  const from = readEnv("TELNYX_PHONE_NUMBER")
+  const messagingProfileId = readEnv("TELNYX_MESSAGING_PROFILE_ID")
+  const missing = [
+    !apiKey ? "TELNYX_API_KEY" : "",
+    !from ? "TELNYX_PHONE_NUMBER" : "",
+  ].filter(Boolean)
+  if (missing.length > 0) {
+    return jsonError("Not configured: " + missing.join(", ") + " is not set", 412, { missing })
+  }
+  if (!isE164(to)) {
+    return jsonError("Enter an E.164 phone number like +15551234567", 400)
+  }
+  const payload: Record<string, string> = {
+    from,
+    to,
+    text: "Platform lab proof from Telnyx",
+  }
+  if (messagingProfileId) {
+    payload.messaging_profile_id = messagingProfileId
+  }
+  const result = await postJson("https://api.telnyx.com/v2/messages", {
+    method: "POST",
+    headers: {
+      Authorization: "Bearer " + apiKey,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify(payload),
+  })
+  if (!result.ok) {
+    return jsonError(result.text.slice(0, 280) || "Telnyx send failed", 502)
+  }
+  return Response.json({ ok: true, detail: "Queued SMS via Telnyx" })
 }
 
 async function handleBetterStack(action: string): Promise<Response> {
@@ -1402,6 +1611,12 @@ export async function POST(request: Request): Promise<Response> {
     }
     if (platform === "brevo") {
       return await handleBrevo(to)
+    }
+    if (platform === "twilio") {
+      return await handleTwilio(to)
+    }
+    if (platform === "telnyx") {
+      return await handleTelnyx(to)
     }
     if (platform === "betterstack") {
       return await handleBetterStack(action)

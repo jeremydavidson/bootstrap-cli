@@ -110,6 +110,44 @@ describe("BootstrapConfigSchema", () => {
     expect(config.services.newrelic?.deploymentEnvironment).toBe("production")
   })
 
+  it("parses Twilio and Telnyx SMS configs", () => {
+    const config = parseBootstrapConfig({
+      targetDir: "/tmp/app",
+      services: {
+        twilio: {
+          enabled: true,
+          mode: "existing",
+          accountSid: "ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          phoneNumber: "+15551234567",
+          countryCode: "US",
+          friendlyName: "bootstrap-cli",
+          testPhone: "+15557654321",
+        },
+        telnyx: {
+          enabled: true,
+          mode: "create",
+          areaCode: "415",
+          countryCode: "US",
+          messagingProfileName: "bootstrap-cli",
+        },
+      },
+      tokens: {
+        twilio: "auth-token",
+        telnyx: "KEY_test",
+      },
+      options: {
+        dryRun: true,
+        skipValidation: true,
+        walkthrough: false,
+      },
+    })
+
+    expect(config.services.twilio?.accountSid).toBe("ACaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+    expect(config.services.twilio?.phoneNumber).toBe("+15551234567")
+    expect(config.services.telnyx?.mode).toBe("create")
+    expect(config.services.telnyx?.areaCode).toBe("415")
+  })
+
   it("accepts injectTestHarness in options", () => {
     const config = parseBootstrapConfig({
       targetDir: "/tmp/app",

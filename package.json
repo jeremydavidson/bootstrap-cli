@@ -46,6 +46,8 @@
     "sentry",
     "posthog",
     "resend",
+    "twilio",
+    "telnyx",
     "monitoring",
     "npx"
   ],

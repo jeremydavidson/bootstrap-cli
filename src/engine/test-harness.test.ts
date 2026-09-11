@@ -27,6 +27,8 @@ describe("test harness sources", () => {
     }
     expect(combined).toContain("api.resend.com/emails")
     expect(combined).toContain("api.brevo.com/v3/smtp/email")
+    expect(combined).toContain("api.twilio.com/2010-04-01")
+    expect(combined).toContain("api.telnyx.com/v2/messages")
     expect(combined).toContain("v2/pipeline")
     expect(combined).toContain("x-sentry-envelope")
     expect(combined).toContain("/i/v0/e/")
@@ -69,11 +71,19 @@ describe("injectTestHarness", () => {
     )
     expect(page).toContain("turso")
     expect(page).toContain("resend")
+    expect(page).toContain("twilio")
+    expect(page).toContain("telnyx")
     expect(page).toContain("grafana")
     expect(page).toContain("newrelic")
     expect(
       readFileSync(join(dir, "src/app/api/platform-lab/route.ts"), "utf8"),
     ).toContain("api.resend.com")
+    expect(
+      readFileSync(join(dir, "src/app/api/platform-lab/route.ts"), "utf8"),
+    ).toContain("api.twilio.com")
+    expect(
+      readFileSync(join(dir, "src/app/api/platform-lab/route.ts"), "utf8"),
+    ).toContain("api.telnyx.com")
   })
 
   it("overwrites a previous harness inject", async () => {

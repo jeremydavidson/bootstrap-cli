@@ -7,13 +7,17 @@ import { newrelicAdapter } from "./newrelic.adapter.js"
 import { posthogAdapter } from "./posthog.adapter.js"
 import { resendAdapter } from "./resend.adapter.js"
 import { sentryAdapter } from "./sentry.adapter.js"
+import { telnyxAdapter } from "./telnyx.adapter.js"
 import { tursoAdapter } from "./turso.adapter.js"
+import { twilioAdapter } from "./twilio.adapter.js"
 
 const ADAPTERS = {
   sentry: sentryAdapter,
   posthog: posthogAdapter,
   resend: resendAdapter,
   brevo: brevoAdapter,
+  twilio: twilioAdapter,
+  telnyx: telnyxAdapter,
   betterstack: betterstackAdapter,
   turso: tursoAdapter,
   grafana: grafanaAdapter,

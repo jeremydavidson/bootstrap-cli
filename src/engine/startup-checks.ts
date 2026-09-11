@@ -12,6 +12,8 @@ export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
   "posthog",
   "resend",
   "brevo",
+  "twilio",
+  "telnyx",
   "betterstack",
   "turso",
   "grafana",
@@ -503,6 +505,60 @@ const platformChecks: Record<string, PlatformCheck> = {
         "https://api.brevo.com/v3/account",
         {
           headers: { "api-key": apiKey },
+        },
+        (status) => status >= 200 && status < 300,
+      )
+    },
+  },
+  twilio: {
+    title: "Twilio",
+    icon: "📱",
+    envKeys: [
+      "TWILIO_ACCOUNT_SID",
+      "TWILIO_AUTH_TOKEN",
+      "TWILIO_PHONE_NUMBER",
+    ],
+    requiredAny: [],
+    requiredAll: [
+      "TWILIO_ACCOUNT_SID",
+      "TWILIO_AUTH_TOKEN",
+      "TWILIO_PHONE_NUMBER",
+    ],
+    probe: async () => {
+      const accountSid = readEnv("TWILIO_ACCOUNT_SID")
+      const authToken = readEnv("TWILIO_AUTH_TOKEN")
+      if (!accountSid || !authToken) {
+        throw new Error("Twilio account SID or auth token is not set")
+      }
+      const basic = Buffer.from(\`\${accountSid}:\${authToken}\`).toString("base64")
+      return ping(
+        \`https://api.twilio.com/2010-04-01/Accounts/\${accountSid}.json\`,
+        {
+          headers: { Authorization: \`Basic \${basic}\` },
+        },
+        (status) => status >= 200 && status < 300,
+      )
+    },
+  },
+  telnyx: {
+    title: "Telnyx",
+    icon: "☎️",
+    envKeys: [
+      "TELNYX_API_KEY",
+      "TELNYX_PHONE_NUMBER",
+      "TELNYX_MESSAGING_PROFILE_ID",
+    ],
+    requiredAny: [],
+    requiredAll: ["TELNYX_API_KEY", "TELNYX_PHONE_NUMBER"],
+    probe: async () => {
+      const apiKey = readEnv("TELNYX_API_KEY")
+      if (!apiKey) {
+        throw new Error("TELNYX_API_KEY is not set")
+      }
+      return ping(
+        "https://api.telnyx.com/v2/available_phone_numbers?filter[limit]=1",
+        {
+          headers: { Authorization: \`Bearer \${apiKey}\` },
         },
         (status) => status >= 200 && status < 300,
       )

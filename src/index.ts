@@ -37,6 +37,8 @@ const TOKEN_HINTS: Partial<Record<ServiceId, string>> = {
   posthog: "Personal API Key (phx_…), not project key phc_…",
   resend: "Resend API key (re_…)",
   brevo: "Brevo API key (xkeysib-…) from SMTP & API → API keys",
+  twilio: "Twilio Auth Token from Console → Account → API keys & tokens",
+  telnyx: "Telnyx API v2 key (KEY…) from Portal → Auth → API Keys",
   betterstack: "Better Stack Global API token (Uptime + Telemetry + Errors)",
   turso: "Turso API token",
   grafana: "Grafana.com Cloud API token (stacks:read, accesspolicies:write)",
