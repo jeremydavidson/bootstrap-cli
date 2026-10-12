@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process"
 import { existsSync } from "node:fs"
-import { join } from "node:path"
+import { dirname, join, resolve } from "node:path"
 
 import { logger } from "../ui/logger.js"
 
@@ -15,7 +15,8 @@ const LOCKFILE_MAP: Array<{ file: string; manager: PackageManager }> = [
 ]
 
 /**
- * Detects the package manager from lockfiles in the target directory.
+ * Detects the package manager from the nearest lockfile, walking up from the app directory.
+ * Monorepo apps keep the lockfile at the workspace root.
  */
 export function detectPackageManager(
   targetDir: string,
@@ -24,12 +25,19 @@ export function detectPackageManager(
   if (preferred) {
     return preferred
   }
-  for (const entry of LOCKFILE_MAP) {
-    if (existsSync(join(targetDir, entry.file))) {
-      return entry.manager
+  let dir = resolve(targetDir)
+  while (true) {
+    for (const entry of LOCKFILE_MAP) {
+      if (existsSync(join(dir, entry.file))) {
+        return entry.manager
+      }
     }
+    const parent = dirname(dir)
+    if (parent === dir) {
+      return "npm"
+    }
+    dir = parent
   }
-  return "npm"
 }
 
 function buildInstallArgs(

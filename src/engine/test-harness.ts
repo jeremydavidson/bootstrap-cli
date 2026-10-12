@@ -1,7 +1,7 @@
-import { existsSync } from "node:fs"
 import { join } from "node:path"
 
 import { writeBoilerplate } from "./ast.js"
+import { resolveNextRouterLayout } from "./next-app.js"
 import {
   buildTestHarnessApiSource,
   buildTestHarnessIndexSource,
@@ -15,13 +15,11 @@ export const HARNESS_FORBIDDEN_IMPORT_RE =
   /from ["'](@sentry\/nextjs|@sentry\/[^"']+|posthog-js|posthog-node|@logtail\/next|@getbrevo\/brevo|resend|twilio|telnyx|@libsql\/client|@vercel\/otel|@opentelemetry\/[^"']+)["']/
 
 /**
- * Resolves App Router root for app/ or src/app layouts.
+ * Resolves the App Router directory Next.js will serve.
+ * Root app/ wins over src/app. Falls back to app/ when neither directory exists yet.
  */
 export function resolveHarnessAppDir(targetDir: string): string {
-  if (existsSync(join(targetDir, "src/app"))) {
-    return "src/app"
-  }
-  return "app"
+  return resolveNextRouterLayout(targetDir).appDir ?? "app"
 }
 
 /**

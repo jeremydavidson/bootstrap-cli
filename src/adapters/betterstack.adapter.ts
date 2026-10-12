@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs"
 import { join } from "node:path"
 
 import {
@@ -19,6 +18,7 @@ import {
 } from "../engine/ast.js"
 import { upsertEnvVars } from "../engine/env.js"
 import { fetchJson, HttpError } from "../engine/http.js"
+import { findSupportedNextConfig, findUnsupportedNextConfig, resolveNextRouterLayout } from "../engine/next-app.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
@@ -651,7 +651,7 @@ export const betterStackErrors = {
     )
 
     const entry = findEntrypoint(targetDir)
-    const routesRoot = resolveAppDir(targetDir, entry)
+    const routesRoot = resolveAppDir(targetDir)
     writeBoilerplate(
       targetDir,
       join(relativeToTarget(targetDir, routesRoot), "betterstack/logs/route.ts"),
@@ -736,11 +736,9 @@ function needsTeamName(error: unknown): boolean {
   return /team(_name)?/i.test(message)
 }
 
-function resolveAppDir(targetDir: string, entry: string | undefined): string {
-  if (entry?.includes(`${join("src", "app")}`) || entry?.includes("src/app/")) {
-    return join(targetDir, "src", "app")
-  }
-  return join(targetDir, "app")
+function resolveAppDir(targetDir: string): string {
+  const appDir = resolveNextRouterLayout(targetDir).appDir
+  return join(targetDir, appDir ?? "app")
 }
 
 function relativeToTarget(targetDir: string, absolute: string): string {
@@ -814,9 +812,15 @@ export default function ErrorPage({
 }
 
 async function wrapNextConfigWithBetterStack(targetDir: string): Promise<void> {
-  const relative = ["next.config.ts", "next.config.mjs", "next.config.js"]
-    .find((name) => existsSync(join(targetDir, name)))
+  const relative = findSupportedNextConfig(targetDir)
   if (!relative) {
+    const rejected = findUnsupportedNextConfig(targetDir)
+    if (rejected) {
+      logger.warn(
+        `${rejected} is not loaded by Next.js. Supported names are next.config.js, next.config.mjs, next.config.ts, and next.config.mts.`,
+      )
+      return
+    }
     writeBoilerplate(
       targetDir,
       "next.config.ts",

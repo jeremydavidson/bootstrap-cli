@@ -6,6 +6,7 @@ import { Project, SyntaxKind } from "ts-morph"
 import type { ServiceId } from "../config/schema.js"
 import { logger } from "../ui/logger.js"
 import { writeBoilerplate } from "./ast.js"
+import { resolveNextRouterLayout } from "./next-app.js"
 
 export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
   "sentry",
@@ -92,27 +93,24 @@ function toModuleSpecifier(fromFile: string, toFile: string): string {
 }
 
 /**
- * Resolves lib/ and instrumentation.ts for app/ or src/app layouts.
+ * Resolves lib/ and instrumentation for app/ or src/app layouts.
+ * When a src/ directory exists, Next.js loads src/instrumentation and ignores a root copy.
  */
 export function resolveStartupPathLayout(targetDir: string): StartupPathLayout {
-  const srcApp = existsSync(join(targetDir, "src/app"))
-  const srcLib = existsSync(join(targetDir, "src/lib"))
-  const rootLib = existsSync(join(targetDir, "lib"))
-  const libDir = srcLib || (srcApp && !rootLib) ? "src/lib" : "lib"
-  const instrumentationFile = srcApp ? "src/instrumentation.ts" : "instrumentation.ts"
+  const layout = resolveNextRouterLayout(targetDir)
   return {
-    libDir,
-    instrumentationFile,
+    libDir: layout.libDir,
+    instrumentationFile: layout.instrumentationFile,
     checksModule: toModuleSpecifier(
-      instrumentationFile,
-      join(libDir, "startup-checks.ts"),
+      layout.instrumentationFile,
+      join(layout.libDir, "startup-checks.ts"),
     ),
     otelModule: toModuleSpecifier(
-      instrumentationFile,
-      join(libDir, "otel.ts"),
+      layout.instrumentationFile,
+      join(layout.libDir, "otel.ts"),
     ),
-    sentryServerModule: toModuleSpecifier(instrumentationFile, "sentry.server.config.ts"),
-    sentryEdgeModule: toModuleSpecifier(instrumentationFile, "sentry.edge.config.ts"),
+    sentryServerModule: toModuleSpecifier(layout.instrumentationFile, "sentry.server.config.ts"),
+    sentryEdgeModule: toModuleSpecifier(layout.instrumentationFile, "sentry.edge.config.ts"),
   }
 }
 

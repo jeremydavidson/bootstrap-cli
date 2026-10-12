@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from "node:fs"
-import { resolve } from "node:path"
+import { relative, resolve, sep } from "node:path"
 import { pathToFileURL } from "node:url"
 
 import * as p from "@clack/prompts"
@@ -14,6 +14,18 @@ import {
   type ServiceId,
   type ServicesConfig,
 } from "./config/schema.js"
+import { detectPackageManager } from "./engine/installer.js"
+import {
+  describeNextApp,
+  describeNextAppDetail,
+  discoverNextApps,
+  inspectNextApp,
+  type NextAppProject,
+  nextUpgradeInvocation,
+  nextVersionAction,
+  runNextUpgrade,
+  unsupportedNextMessage,
+} from "./engine/next-app.js"
 import {
   type BootstrapConfigSaveMode,
   runBootstrap,
@@ -30,6 +42,9 @@ interface CliOptions {
   skipValidation?: boolean
   walkthrough?: boolean
   injectTestHarness?: boolean
+  nextApp?: string[]
+  upgradeNext?: boolean
+  allowUnsupportedNext?: boolean
 }
 
 const TOKEN_HINTS: Partial<Record<ServiceId, string>> = {
@@ -59,6 +74,13 @@ async function promptInteractiveConfig(
     p.cancel("Cancelled.")
     process.exit(0)
   }
+
+  const targetDir = resolve(String(targetDirResult))
+  const nextSelection = await promptNextAppSelection(targetDir, {
+    nextApps: cliNextApps(options),
+    upgradeNext: Boolean(options.upgradeNext),
+    allowUnsupportedNext: Boolean(options.allowUnsupportedNext),
+  })
 
   const adapters = listAdapters()
   const selected = await p.multiselect({
@@ -126,7 +148,7 @@ async function promptInteractiveConfig(
     )
 
   return {
-    targetDir: resolve(String(targetDirResult)),
+    targetDir,
     services: services as ServicesConfig,
     tokens,
     options: {
@@ -135,6 +157,9 @@ async function promptInteractiveConfig(
       walkthrough,
       injectTestHarness,
       packageManager: undefined,
+      nextApps: nextSelection.nextApps,
+      upgradeNext: false,
+      allowUnsupportedNext: nextSelection.allowUnsupportedNext,
     },
   }
 }
@@ -149,6 +174,230 @@ async function confirmPrompt(
     process.exit(0)
   }
   return Boolean(result)
+}
+
+interface NextAppFlagInput {
+  nextApps?: string[]
+  upgradeNext: boolean
+  allowUnsupportedNext: boolean
+}
+
+function cliNextApps(options: CliOptions): string[] | undefined {
+  if (!options.nextApp || options.nextApp.length === 0) {
+    return undefined
+  }
+  return options.nextApp
+}
+
+function presetRelative(targetDir: string, value: string): string {
+  const absolute = resolve(targetDir, value)
+  const rel = relative(targetDir, absolute)
+  if (rel === "") {
+    return "."
+  }
+  return rel.split(sep).join("/")
+}
+
+/**
+ * Shows discovered Next.js apps and asks which to configure.
+ * Out-of-range versions can be upgraded with the official Next.js codemod first.
+ */
+async function promptNextAppSelection(
+  targetDir: string,
+  flags: NextAppFlagInput,
+): Promise<{ nextApps?: string[]; allowUnsupportedNext: boolean }> {
+  const discovered = discoverNextApps(targetDir)
+  if (discovered.length === 0) {
+    p.log.warn(
+      "No Next.js app found. Looked for next.config.js, .mjs, .ts, and .mts, and for a next dependency with app/ or pages/.",
+    )
+    if (flags.nextApps && flags.nextApps.length > 0) {
+      return {
+        nextApps: flags.nextApps,
+        allowUnsupportedNext: flags.allowUnsupportedNext,
+      }
+    }
+    const proceed = await confirmPrompt(
+      "Continue and write integration files in this directory anyway?",
+      false,
+    )
+    if (!proceed) {
+      p.cancel("Cancelled.")
+      process.exit(0)
+    }
+    return { allowUnsupportedNext: flags.allowUnsupportedNext }
+  }
+
+  p.log.step(
+    discovered.length === 1
+      ? "Found 1 Next.js app"
+      : `Found ${discovered.length} Next.js apps`,
+  )
+  for (const app of discovered) {
+    p.log.info(describeNextAppDetail(app))
+  }
+
+  const selected = await selectDiscoveredNextApps(targetDir, discovered, flags.nextApps)
+  let allowUnsupportedNext = flags.allowUnsupportedNext
+  for (const app of selected) {
+    const allowed = await resolveNextAppVersion(targetDir, app, flags, allowUnsupportedNext)
+    if (allowed) {
+      allowUnsupportedNext = true
+    }
+  }
+
+  return {
+    nextApps: selected.map((app) => app.relativeRoot),
+    allowUnsupportedNext,
+  }
+}
+
+async function selectDiscoveredNextApps(
+  targetDir: string,
+  discovered: NextAppProject[],
+  preset: string[] | undefined,
+): Promise<NextAppProject[]> {
+  if (preset && preset.length > 0) {
+    const wanted = preset.map((value) => presetRelative(targetDir, value))
+    const missing = wanted.filter((rel) => !discovered.some((app) => app.relativeRoot === rel))
+    if (missing.length > 0) {
+      throw new Error(
+        `Could not find Next.js app(s) ${missing.join(", ")}. `
+        + `Found: ${discovered.map((app) => app.relativeRoot).join(", ")}.`,
+      )
+    }
+    return wanted.flatMap((rel) => {
+      const app = discovered.find((candidate) => candidate.relativeRoot === rel)
+      return app ? [app] : []
+    })
+  }
+
+  if (discovered.length === 1) {
+    const only = discovered[0]
+    if (!only) {
+      return []
+    }
+    const use = await confirmPrompt(`Configure ${describeNextApp(only)}?`, true)
+    if (!use) {
+      p.cancel("Cancelled.")
+      process.exit(0)
+    }
+    return [only]
+  }
+
+  const picked = await p.multiselect({
+    message: "Select Next.js apps to configure",
+    options: discovered.map((app) => ({
+      value: app.relativeRoot,
+      label: describeNextApp(app),
+    })),
+    initialValues: discovered.map((app) => app.relativeRoot),
+    required: true,
+  })
+  if (p.isCancel(picked) || !Array.isArray(picked)) {
+    p.cancel("Cancelled.")
+    process.exit(0)
+  }
+  const chosen = new Set(picked)
+  return discovered.filter((app) => chosen.has(app.relativeRoot))
+}
+
+async function resolveNextAppVersion(
+  scanRoot: string,
+  app: NextAppProject,
+  flags: NextAppFlagInput,
+  alreadyAllowed: boolean,
+): Promise<boolean> {
+  const action = nextVersionAction(app.versionSupport, {
+    upgradeNext: flags.upgradeNext,
+    allowUnsupportedNext: alreadyAllowed || flags.allowUnsupportedNext,
+  })
+  if (action === "continue") {
+    return false
+  }
+  if (action === "allow") {
+    p.log.warn(unsupportedNextMessage(app))
+    return true
+  }
+  if (action === "upgrade") {
+    return upgradeNextAppOrAllow(scanRoot, app)
+  }
+  if (action === "ask-upgrade") {
+    const invocation = nextUpgradeInvocation(detectPackageManager(app.rootDir))
+    p.log.info(
+      `Official upgrade: ${invocation.command} ${invocation.args.join(" ")}. `
+      + "It updates Next.js, React, and React DOM and applies official codemods, including middleware.ts to proxy.ts on Next.js 16.",
+    )
+    const choice = await p.select({
+      message: unsupportedNextMessage(app),
+      options: [
+        {
+          value: "upgrade",
+          label: "Upgrade with the official Next.js codemod, then continue",
+        },
+        {
+          value: "continue",
+          label: "Continue on this Next.js version",
+        },
+      ],
+    })
+    if (p.isCancel(choice) || typeof choice !== "string") {
+      p.cancel("Cancelled.")
+      process.exit(0)
+    }
+    if (choice === "upgrade") {
+      return upgradeNextAppOrAllow(scanRoot, app)
+    }
+    return true
+  }
+
+  const proceed = await confirmPrompt(
+    `${unsupportedNextMessage(app)} Continue anyway?`,
+    false,
+  )
+  if (!proceed) {
+    p.cancel("Cancelled.")
+    process.exit(0)
+  }
+  return true
+}
+
+async function upgradeNextAppOrAllow(
+  scanRoot: string,
+  app: NextAppProject,
+): Promise<boolean> {
+  const manager = detectPackageManager(app.rootDir)
+  try {
+    await runNextUpgrade(app.rootDir, manager)
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    p.log.error(`Next.js upgrade failed: ${message}`)
+    const proceed = await confirmPrompt("Continue on the current Next.js version?", false)
+    if (!proceed) {
+      p.cancel("Cancelled.")
+      process.exit(0)
+    }
+    return true
+  }
+
+  const refreshed = inspectNextApp(app.rootDir, scanRoot)
+  if (
+    !refreshed
+    || refreshed.versionSupport === "supported"
+    || refreshed.versionSupport === "unknown"
+  ) {
+    p.log.success(
+      `Next.js is now ${refreshed?.nextVersion ?? "updated"} in ${app.relativeRoot}`,
+    )
+    return false
+  }
+  p.log.warn(unsupportedNextMessage(refreshed))
+  const proceed = await confirmPrompt("Continue on this Next.js version?", false)
+  if (!proceed) {
+    p.cancel("Cancelled.")
+    process.exit(0)
+  }
+  return true
 }
 
 /**
@@ -195,6 +444,9 @@ function loadConfigFromFile(
       skipValidation: options.skipValidation ?? parsed.options.skipValidation,
       walkthrough: options.walkthrough ?? parsed.options.walkthrough,
       injectTestHarness: options.injectTestHarness ?? parsed.options.injectTestHarness,
+      nextApps: cliNextApps(options) ?? parsed.options.nextApps,
+      upgradeNext: options.upgradeNext ?? parsed.options.upgradeNext,
+      allowUnsupportedNext: options.allowUnsupportedNext ?? parsed.options.allowUnsupportedNext,
     },
   }
 }
@@ -265,6 +517,23 @@ export async function main(argv = process.argv): Promise<void> {
     .option(
       "--inject-test-harness",
       "Inject self-contained platform test harness pages (no extra npm deps)",
+    )
+    .option(
+      "--next-app <path>",
+      "Next.js app directory relative to --dir. Repeat once per app in a monorepo.",
+      (value: string, previous: string[]) => {
+        previous.push(value)
+        return previous
+      },
+      [] as string[],
+    )
+    .option(
+      "--upgrade-next",
+      "When Next.js is older than 15, run @next/codemod upgrade latest before injecting",
+    )
+    .option(
+      "--allow-unsupported-next",
+      "Continue when Next.js is outside 15.x-16.x",
     )
     .action(async (opts: CliOptions) => {
       try {

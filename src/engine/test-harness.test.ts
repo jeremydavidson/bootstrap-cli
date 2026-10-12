@@ -86,6 +86,13 @@ describe("injectTestHarness", () => {
     ).toContain("api.telnyx.com")
   })
 
+  it("prefers root app/ when src/app also exists", () => {
+    const dir = mkdtempSync(join(tmpdir(), "harness-both-"))
+    mkdirSync(join(dir, "app"), { recursive: true })
+    mkdirSync(join(dir, "src/app"), { recursive: true })
+    expect(resolveHarnessAppDir(dir)).toBe("app")
+  })
+
   it("overwrites a previous harness inject", async () => {
     const dir = mkdtempSync(join(tmpdir(), "harness-over-"))
     mkdirSync(join(dir, "app"), { recursive: true })

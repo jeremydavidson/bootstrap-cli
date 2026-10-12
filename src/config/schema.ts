@@ -184,6 +184,9 @@ export const BootstrapConfigSchema = z.object({
     walkthrough: z.boolean().default(false),
     injectTestHarness: z.boolean().default(false),
     packageManager: z.enum(["pnpm", "npm", "yarn", "bun"]).optional(),
+    nextApps: z.array(z.string().min(1)).optional(),
+    upgradeNext: z.boolean().default(false),
+    allowUnsupportedNext: z.boolean().default(false),
   }).default({}),
 })
 

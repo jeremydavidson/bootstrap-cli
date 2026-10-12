@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from "node:fs"
-import { resolve } from "node:path"
+import { relative, resolve, sep } from "node:path"
 
 import {
   ADAPTERS,
@@ -16,6 +16,11 @@ import {
 import { logger } from "../ui/logger.js"
 import { renderWalkthrough } from "../ui/walkthrough.js"
 import { installPackages } from "./installer.js"
+import {
+  describeNextApp,
+  enforceNextVersionPolicy,
+  resolveNextInjectionPlan,
+} from "./next-app.js"
 import { injectStartupChecks } from "./startup-checks.js"
 import { injectTestHarness } from "./test-harness.js"
 
@@ -44,6 +49,14 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+function injectionLabel(scanRoot: string, root: string): string {
+  const rel = relative(scanRoot, root)
+  if (rel === "") {
+    return "."
+  }
+  return rel.split(sep).join("/")
+}
+
 /**
  * Orchestrates provision → inject → validate → walkthrough for enabled services.
  * Failures are recorded per service; remaining services continue.
@@ -60,9 +73,24 @@ export async function runBootstrap(
   const skipValidation = config.options.skipValidation
   const targetDir = resolve(config.targetDir)
   const tokens = config.tokens ?? {}
+  const plan = resolveNextInjectionPlan(targetDir, config.options.nextApps)
+  const nextApps = await enforceNextVersionPolicy(targetDir, plan.apps, config.options)
+  const injectionRoots = nextApps.length > 0
+    ? nextApps.map((app) => app.rootDir)
+    : plan.roots
 
   logger.step(1, 5, `Target directory: ${targetDir}`)
   logger.step(1, 5, `Services: ${enabled.join(", ")}`)
+  if (nextApps.length === 0) {
+    logger.info("No Next.js app detected; writing files in the target directory")
+  } else {
+    for (const app of nextApps) {
+      logger.info(describeNextApp(app))
+      for (const warning of app.warnings) {
+        logger.warn(warning)
+      }
+    }
+  }
 
   const secretsByService: Record<string, Record<string, unknown>> = {}
   const packages: string[] = []
@@ -127,16 +155,19 @@ export async function runBootstrap(
   }
 
   logger.step(3, 5, "Installing dependencies and injecting code…")
-  try {
-    await installPackages(
-      targetDir,
-      packages,
-      config.options.packageManager,
-      dryRun,
-    )
-  } catch (error) {
-    logger.error(`Dependency install failed: ${errorMessage(error)}`)
-    logger.warn("Continuing with code injection for provisioned services…")
+  for (const root of injectionRoots) {
+    const label = injectionLabel(targetDir, root)
+    try {
+      await installPackages(
+        root,
+        packages,
+        config.options.packageManager,
+        dryRun,
+      )
+    } catch (error) {
+      logger.error(`Dependency install failed in ${label}: ${errorMessage(error)}`)
+      logger.warn("Continuing with code injection for provisioned services…")
+    }
   }
 
   for (const id of enabled) {
@@ -150,13 +181,19 @@ export async function runBootstrap(
       continue
     }
     if (dryRun) {
-      logger.info(`[dry-run] Would inject code for ${adapter.name}`)
+      const labels = injectionRoots.map((root) => injectionLabel(targetDir, root)).join(", ")
+      logger.info(`[dry-run] Would inject code for ${adapter.name} into ${labels}`)
       recordSuccess(id, "inject", "dry-run skipped code injection")
       continue
     }
     try {
-      await adapter.injectCode(targetDir, secrets, serviceConfig)
-      recordSuccess(id, "inject", "Injected into codebase")
+      for (const root of injectionRoots) {
+        await adapter.injectCode(root, secrets, serviceConfig)
+      }
+      const injected = injectionRoots.length === 1
+        ? "Injected into codebase"
+        : `Injected into ${injectionRoots.length} Next.js apps`
+      recordSuccess(id, "inject", injected)
       logger.success(`Injected ${adapter.name} into codebase`)
     } catch (error) {
       recordFailure(id, adapter.name, "inject", errorMessage(error))
@@ -164,28 +201,36 @@ export async function runBootstrap(
   }
 
   if (dryRun) {
-    logger.info("[dry-run] Would inject startup connectivity checks")
+    const labels = injectionRoots.map((root) => injectionLabel(targetDir, root)).join(", ")
+    logger.info(`[dry-run] Would inject startup connectivity checks into ${labels}`)
   } else {
     const checkPlatforms = enabled.filter((id) => Boolean(secretsByService[id]))
     if (checkPlatforms.length > 0) {
-      try {
-        await injectStartupChecks(targetDir, checkPlatforms)
-      } catch (error) {
-        logger.warn(
-          `Startup checks inject failed: ${errorMessage(error)}`,
-        )
+      for (const root of injectionRoots) {
+        try {
+          await injectStartupChecks(root, checkPlatforms)
+        } catch (error) {
+          logger.warn(
+            `Startup checks inject failed in ${injectionLabel(targetDir, root)}: ${errorMessage(error)}`,
+          )
+        }
       }
     }
   }
 
   if (config.options.injectTestHarness) {
     if (dryRun) {
-      logger.info("[dry-run] Would inject platform test harness")
+      const labels = injectionRoots.map((root) => injectionLabel(targetDir, root)).join(", ")
+      logger.info(`[dry-run] Would inject platform test harness into ${labels}`)
     } else {
-      try {
-        await injectTestHarness(targetDir)
-      } catch (error) {
-        logger.warn(`Test harness inject failed: ${errorMessage(error)}`)
+      for (const root of injectionRoots) {
+        try {
+          await injectTestHarness(root)
+        } catch (error) {
+          logger.warn(
+            `Test harness inject failed in ${injectionLabel(targetDir, root)}: ${errorMessage(error)}`,
+          )
+        }
       }
     }
   }

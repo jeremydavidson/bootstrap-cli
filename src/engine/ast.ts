@@ -8,6 +8,7 @@ import {
 } from "ts-morph"
 
 import { logger } from "../ui/logger.js"
+import { resolveNextRouterLayout } from "./next-app.js"
 
 /**
  * Creates a ts-morph project scoped to the target directory.
@@ -29,25 +30,24 @@ export function createProject(targetDir: string): Project {
   })
 }
 
+const NODE_ENTRYPOINTS = [
+  "src/index.ts",
+  "src/index.tsx",
+  "src/main.ts",
+  "src/main.tsx",
+]
+
 /**
- * Resolves a common Next.js or Node entrypoint relative to targetDir.
+ * Resolves a Next.js layout or pages entry, then a common Node entrypoint.
+ * Root app/ wins over src/app, matching Next.js. pageExtensions from next.config.* are honored.
  */
 export function findEntrypoint(targetDir: string): string | undefined {
-  const candidates = [
-    "app/layout.tsx",
-    "app/layout.ts",
-    "src/app/layout.tsx",
-    "src/app/layout.ts",
-    "src/index.ts",
-    "src/index.tsx",
-    "src/main.ts",
-    "src/main.tsx",
-    "pages/_app.tsx",
-    "pages/_app.ts",
-    "src/pages/_app.tsx",
-  ]
-  for (const relative of candidates) {
-    const full = join(targetDir, relative)
+  const entryFile = resolveNextRouterLayout(targetDir).entryFile
+  if (entryFile) {
+    return join(targetDir, entryFile)
+  }
+  for (const relativePath of NODE_ENTRYPOINTS) {
+    const full = join(targetDir, relativePath)
     if (existsSync(full)) {
       return full
     }
