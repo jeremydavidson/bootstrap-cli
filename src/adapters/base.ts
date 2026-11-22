@@ -1,6 +1,13 @@
 import type { ServiceCategory, ValidationResult, WalkthroughData } from "../config/schema.js"
 
 /**
+ * Optional context for interactive prompts that need the master token early.
+ */
+export interface PromptOptionsContext {
+  masterToken?: string
+}
+
+/**
  * Shared contract every third-party integration adapter must implement.
  */
 export interface ServiceAdapter<TConfig, TSecrets> {
@@ -10,9 +17,15 @@ export interface ServiceAdapter<TConfig, TSecrets> {
   readonly packages: string[]
 
   /**
+   * When true, the CLI asks for the master token before promptOptions so the
+   * adapter can verify existing vendor resources during interactive setup.
+   */
+  readonly promptTokenBeforeOptions?: boolean
+
+  /**
    * Prompt for service-specific parameters during interactive mode.
    */
-  promptOptions(): Promise<TConfig>
+  promptOptions(context?: PromptOptionsContext): Promise<TConfig>
 
   /**
    * Provision resources via vendor REST API.

@@ -13,16 +13,46 @@
       "host": "https://us.i.posthog.com"
     },
     "resend": {
-      "enabled": true,
+      "enabled": false,
       "domain": "example.com",
       "apiKeyName": "bootstrap-cli",
       "testEmail": "you@example.com"
+    },
+    "brevo": {
+      "enabled": true,
+      "mode": "existing",
+      "domain": "example.com",
+      "fromEmail": "hello@example.com",
+      "fromName": "Bootstrap",
+      "testEmail": "you@example.com",
+      "attemptAuthenticate": false,
+      "applyDnsViaCloudflare": false,
+      "brandedSubdomain": ""
+    },
+    "twilio": {
+      "enabled": false,
+      "mode": "existing",
+      "accountSid": "ACxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "phoneNumber": "+15551234567",
+      "countryCode": "US",
+      "friendlyName": "bootstrap-cli",
+      "testPhone": "+15557654321"
+    },
+    "telnyx": {
+      "enabled": false,
+      "mode": "existing",
+      "phoneNumber": "+15551234567",
+      "countryCode": "US",
+      "messagingProfileName": "bootstrap-cli",
+      "testPhone": "+15557654321"
     },
     "betterstack": {
       "enabled": true,
       "monitorUrl": "https://example.com/health",
       "monitorName": "Production health",
-      "checkFrequency": 180
+      "checkFrequency": 180,
+      "appName": "web",
+      "dataRegion": "germany"
     },
     "turso": {
       "enabled": true,
@@ -36,6 +66,9 @@
     "sentry": "REPLACE_ME",
     "posthog": "REPLACE_ME",
     "resend": "REPLACE_ME",
+    "brevo": "REPLACE_ME",
+    "twilio": "REPLACE_ME",
+    "telnyx": "REPLACE_ME",
     "betterstack": "REPLACE_ME",
     "turso": "REPLACE_ME"
   },

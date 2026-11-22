@@ -1,15 +1,28 @@
-import { writeFileSync } from "node:fs"
-import { resolve } from "node:path"
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { relative, resolve, sep } from "node:path"
 
 import {
   ADAPTERS,
   getAdapter,
   getEnabledServiceIds,
 } from "../adapters/index.js"
-import type { BootstrapConfig, ServiceId } from "../config/schema.js"
+import {
+  type BootstrapConfig,
+  type MasterTokens,
+  parseBootstrapConfig,
+  type ServiceId,
+  type ServicesConfig,
+} from "../config/schema.js"
 import { logger } from "../ui/logger.js"
 import { renderWalkthrough } from "../ui/walkthrough.js"
 import { installPackages } from "./installer.js"
+import {
+  describeNextApp,
+  enforceNextVersionPolicy,
+  resolveNextInjectionPlan,
+} from "./next-app.js"
+import { injectStartupChecks } from "./startup-checks.js"
+import { injectTestHarness } from "./test-harness.js"
 
 export type IntegrationStage =
   | "provision"
@@ -36,6 +49,14 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+function injectionLabel(scanRoot: string, root: string): string {
+  const rel = relative(scanRoot, root)
+  if (rel === "") {
+    return "."
+  }
+  return rel.split(sep).join("/")
+}
+
 /**
  * Orchestrates provision → inject → validate → walkthrough for enabled services.
  * Failures are recorded per service; remaining services continue.
@@ -52,9 +73,24 @@ export async function runBootstrap(
   const skipValidation = config.options.skipValidation
   const targetDir = resolve(config.targetDir)
   const tokens = config.tokens ?? {}
+  const plan = resolveNextInjectionPlan(targetDir, config.options.nextApps)
+  const nextApps = await enforceNextVersionPolicy(targetDir, plan.apps, config.options)
+  const injectionRoots = nextApps.length > 0
+    ? nextApps.map((app) => app.rootDir)
+    : plan.roots
 
   logger.step(1, 5, `Target directory: ${targetDir}`)
   logger.step(1, 5, `Services: ${enabled.join(", ")}`)
+  if (nextApps.length === 0) {
+    logger.info("No Next.js app detected; writing files in the target directory")
+  } else {
+    for (const app of nextApps) {
+      logger.info(describeNextApp(app))
+      for (const warning of app.warnings) {
+        logger.warn(warning)
+      }
+    }
+  }
 
   const secretsByService: Record<string, Record<string, unknown>> = {}
   const packages: string[] = []
@@ -119,16 +155,19 @@ export async function runBootstrap(
   }
 
   logger.step(3, 5, "Installing dependencies and injecting code…")
-  try {
-    await installPackages(
-      targetDir,
-      packages,
-      config.options.packageManager,
-      dryRun,
-    )
-  } catch (error) {
-    logger.error(`Dependency install failed: ${errorMessage(error)}`)
-    logger.warn("Continuing with code injection for provisioned services…")
+  for (const root of injectionRoots) {
+    const label = injectionLabel(targetDir, root)
+    try {
+      await installPackages(
+        root,
+        packages,
+        config.options.packageManager,
+        dryRun,
+      )
+    } catch (error) {
+      logger.error(`Dependency install failed in ${label}: ${errorMessage(error)}`)
+      logger.warn("Continuing with code injection for provisioned services…")
+    }
   }
 
   for (const id of enabled) {
@@ -142,16 +181,57 @@ export async function runBootstrap(
       continue
     }
     if (dryRun) {
-      logger.info(`[dry-run] Would inject code for ${adapter.name}`)
+      const labels = injectionRoots.map((root) => injectionLabel(targetDir, root)).join(", ")
+      logger.info(`[dry-run] Would inject code for ${adapter.name} into ${labels}`)
       recordSuccess(id, "inject", "dry-run skipped code injection")
       continue
     }
     try {
-      await adapter.injectCode(targetDir, secrets, serviceConfig)
-      recordSuccess(id, "inject", "Injected into codebase")
+      for (const root of injectionRoots) {
+        await adapter.injectCode(root, secrets, serviceConfig)
+      }
+      const injected = injectionRoots.length === 1
+        ? "Injected into codebase"
+        : `Injected into ${injectionRoots.length} Next.js apps`
+      recordSuccess(id, "inject", injected)
       logger.success(`Injected ${adapter.name} into codebase`)
     } catch (error) {
       recordFailure(id, adapter.name, "inject", errorMessage(error))
+    }
+  }
+
+  if (dryRun) {
+    const labels = injectionRoots.map((root) => injectionLabel(targetDir, root)).join(", ")
+    logger.info(`[dry-run] Would inject startup connectivity checks into ${labels}`)
+  } else {
+    const checkPlatforms = enabled.filter((id) => Boolean(secretsByService[id]))
+    if (checkPlatforms.length > 0) {
+      for (const root of injectionRoots) {
+        try {
+          await injectStartupChecks(root, checkPlatforms)
+        } catch (error) {
+          logger.warn(
+            `Startup checks inject failed in ${injectionLabel(targetDir, root)}: ${errorMessage(error)}`,
+          )
+        }
+      }
+    }
+  }
+
+  if (config.options.injectTestHarness) {
+    if (dryRun) {
+      const labels = injectionRoots.map((root) => injectionLabel(targetDir, root)).join(", ")
+      logger.info(`[dry-run] Would inject platform test harness into ${labels}`)
+    } else {
+      for (const root of injectionRoots) {
+        try {
+          await injectTestHarness(root)
+        } catch (error) {
+          logger.warn(
+            `Test harness inject failed in ${injectionLabel(targetDir, root)}: ${errorMessage(error)}`,
+          )
+        }
+      }
     }
   }
 
@@ -275,6 +355,114 @@ export async function runBootstrap(
   }
 }
 
+export type BootstrapConfigSaveMode = "replace" | "merge"
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value)
+}
+
+function mergePlainObjects(
+  existing: Record<string, unknown>,
+  incoming: Record<string, unknown>,
+): Record<string, unknown> {
+  const merged: Record<string, unknown> = { ...existing }
+  for (const [key, value] of Object.entries(incoming)) {
+    if (value === undefined) {
+      continue
+    }
+    const previous = merged[key]
+    if (isPlainObject(value) && isPlainObject(previous)) {
+      merged[key] = mergePlainObjects(previous, value)
+      continue
+    }
+    merged[key] = value
+  }
+  return merged
+}
+
+function mergeServices(
+  existing: ServicesConfig,
+  incoming: ServicesConfig,
+): ServicesConfig {
+  const merged: Record<string, unknown> = { ...existing }
+  for (const [id, incomingService] of Object.entries(incoming)) {
+    if (!incomingService) {
+      continue
+    }
+    const previous = merged[id]
+    merged[id] = isPlainObject(previous)
+      ? mergePlainObjects(previous, incomingService as Record<string, unknown>)
+      : incomingService
+  }
+  return merged as ServicesConfig
+}
+
+function mergeTokens(
+  existing: MasterTokens | undefined,
+  incoming: MasterTokens | undefined,
+  includeTokens: boolean,
+  incomingServiceIds: ServiceId[],
+): MasterTokens | undefined {
+  if (includeTokens) {
+    const merged = { ...existing, ...incoming }
+    return Object.keys(merged).length > 0 ? merged : undefined
+  }
+  if (!existing) {
+    return undefined
+  }
+  const kept: MasterTokens = { ...existing }
+  for (const id of incomingServiceIds) {
+    delete kept[id]
+  }
+  return Object.keys(kept).length > 0 ? kept : undefined
+}
+
+/**
+ * Builds the config written to disk: replace this run's services, or merge into an existing file.
+ */
+export function buildSavedBootstrapConfig(
+  incoming: BootstrapConfig,
+  includeTokens: boolean,
+  mode: BootstrapConfigSaveMode,
+  existing?: BootstrapConfig,
+): BootstrapConfig {
+  const incomingServiceIds = Object.keys(incoming.services) as ServiceId[]
+  if (mode === "merge" && existing) {
+    return {
+      targetDir: incoming.targetDir,
+      services: mergeServices(existing.services, incoming.services),
+      tokens: mergeTokens(
+        existing.tokens,
+        incoming.tokens,
+        includeTokens,
+        incomingServiceIds,
+      ),
+      options: incoming.options,
+    }
+  }
+  return {
+    ...incoming,
+    tokens: includeTokens ? incoming.tokens : undefined,
+  }
+}
+
+/**
+ * Reads an on-disk bootstrap.config.json, or undefined if missing/invalid.
+ */
+export function readExistingBootstrapConfig(path: string): BootstrapConfig | undefined {
+  if (!existsSync(path)) {
+    return undefined
+  }
+  try {
+    return parseBootstrapConfig(JSON.parse(readFileSync(path, "utf8")) as unknown)
+  } catch (error) {
+    logger.warn(
+      `Could not parse existing ${path}: ${error instanceof Error ? error.message : String(error)}`,
+    )
+    return undefined
+  }
+}
+
 /**
  * Writes a sanitized bootstrap.config.json (without ephemeral secrets).
  */
@@ -282,23 +470,53 @@ export function saveBootstrapConfig(
   path: string,
   config: BootstrapConfig,
   includeTokens: boolean,
+  mode: BootstrapConfigSaveMode = "replace",
 ): void {
-  const payload: BootstrapConfig = {
-    ...config,
-    tokens: includeTokens ? config.tokens : undefined,
-  }
+  const existing = mode === "merge" ? readExistingBootstrapConfig(path) : undefined
+  const payload = buildSavedBootstrapConfig(config, includeTokens, mode, existing)
   writeFileSync(path, `${JSON.stringify(payload, null, 2)}\n`, "utf8")
   logger.success(`Saved configuration to ${path}`)
 }
 
 /**
- * Writes provisioned secrets to a local .env.bootstrap file.
+ * Writes master tokens and provisioned secrets to a local .env.bootstrap file.
+ * Failed services still get their master tokens persisted for re-runs.
  */
 export function saveBootstrapSecrets(
   path: string,
   secretsByService: Record<string, Record<string, unknown>>,
+  options?: {
+    tokens?: MasterTokens
+    outcomes?: IntegrationOutcome[]
+  },
 ): void {
-  const lines: string[] = ["# Generated by @org/bootstrap-cli", ""]
+  const lines: string[] = [
+    "# Generated by @org/bootstrap-cli",
+    "# Contains master tokens and any successfully provisioned resource secrets.",
+    "",
+  ]
+
+  const tokens = options?.tokens ?? {}
+  const tokenEntries = Object.entries(tokens).filter(
+    (entry): entry is [string, string] => typeof entry[1] === "string" && entry[1].length > 0,
+  )
+  if (tokenEntries.length > 0) {
+    lines.push("# --- master tokens ---")
+    for (const [service, token] of tokenEntries) {
+      lines.push(`${service.toUpperCase()}_MASTER_TOKEN=${token}`)
+    }
+    lines.push("")
+  }
+
+  const failed = (options?.outcomes ?? []).filter((o) => !o.success)
+  if (failed.length > 0) {
+    lines.push("# --- failed integrations (not provisioned) ---")
+    for (const outcome of failed) {
+      lines.push(`# ${outcome.service} (${outcome.stage}): ${outcome.details.replace(/\s+/g, " ").slice(0, 160)}`)
+    }
+    lines.push("")
+  }
+
   for (const [service, secrets] of Object.entries(secretsByService)) {
     lines.push(`# --- ${service} ---`)
     for (const [key, value] of Object.entries(secrets)) {
@@ -309,6 +527,7 @@ export function saveBootstrapSecrets(
     }
     lines.push("")
   }
+
   writeFileSync(path, `${lines.join("\n")}\n`, "utf8")
   logger.success(`Saved secrets to ${path}`)
 }

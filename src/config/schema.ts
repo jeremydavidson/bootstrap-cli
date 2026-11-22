@@ -3,6 +3,7 @@ import { z } from "zod"
 export const ServiceCategorySchema = z.enum([
   "observability",
   "email",
+  "sms",
   "analytics",
   "auth",
   "database",
@@ -15,23 +16,37 @@ export const ServiceIdSchema = z.enum([
   "sentry",
   "posthog",
   "resend",
+  "brevo",
+  "twilio",
+  "telnyx",
   "betterstack",
   "turso",
+  "grafana",
+  "newrelic",
 ])
 
 export type ServiceId = z.infer<typeof ServiceIdSchema>
 
+const E164PhoneSchema = z.string().regex(
+  /^\+[1-9]\d{7,14}$/,
+  "Use E.164 format like +15551234567",
+)
+
 export const SentryServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("create"),
   orgSlug: z.string().min(1),
   teamSlug: z.string().min(1).optional(),
   projectName: z.string().min(1),
+  projectSlug: z.string().min(1).optional(),
   platform: z.enum(["javascript-nextjs", "javascript", "node"]).default("javascript-nextjs"),
 })
 
 export const PostHogServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("create"),
   projectName: z.string().min(1),
+  existingProjectId: z.union([z.string(), z.number()]).optional(),
   host: z.string().url().default("https://us.i.posthog.com"),
 })
 
@@ -42,11 +57,49 @@ export const ResendServiceConfigSchema = z.object({
   testEmail: z.string().email().optional(),
 })
 
+export const BrevoServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("create"),
+  domain: z.string().min(1),
+  fromEmail: z.string().email().optional(),
+  fromName: z.string().min(1).default("Bootstrap"),
+  testEmail: z.string().email().optional(),
+  attemptAuthenticate: z.boolean().optional(),
+  applyDnsViaCloudflare: z.boolean().default(true),
+  cloudflareApiToken: z.string().min(1).optional(),
+  brandedSubdomain: z.string().optional(),
+})
+
+export const TwilioServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("existing"),
+  accountSid: z.string().min(1).regex(/^AC[0-9a-fA-F]{32}$/, "Twilio Account SID looks like ACxxxxxxxx"),
+  phoneNumber: E164PhoneSchema.optional(),
+  areaCode: z.string().regex(/^\d{3}$/).optional(),
+  countryCode: z.string().length(2).default("US"),
+  friendlyName: z.string().min(1).default("bootstrap-cli"),
+  testPhone: E164PhoneSchema.optional(),
+})
+
+export const TelnyxServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("existing"),
+  phoneNumber: E164PhoneSchema.optional(),
+  areaCode: z.string().regex(/^\d{3}$/).optional(),
+  countryCode: z.string().length(2).default("US"),
+  messagingProfileName: z.string().min(1).default("bootstrap-cli"),
+  messagingProfileId: z.string().min(1).optional(),
+  testPhone: E164PhoneSchema.optional(),
+})
+
 export const BetterStackServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   monitorUrl: z.string().url(),
   monitorName: z.string().min(1),
   checkFrequency: z.number().int().positive().default(180),
+  appName: z.string().min(1).optional(),
+  teamName: z.string().min(1).optional(),
+  dataRegion: z.enum(["us_west", "germany", "singapore"]).default("germany"),
 })
 
 export const TursoServiceConfigSchema = z.object({
@@ -57,12 +110,51 @@ export const TursoServiceConfigSchema = z.object({
   location: z.string().min(1).default("aws-us-east-1"),
 })
 
+export const DeploymentEnvironmentSchema = z.enum([
+  "development",
+  "preview",
+  "production",
+])
+
+export type DeploymentEnvironment = z.infer<typeof DeploymentEnvironmentSchema>
+
+export const OtelSignalsConfigSchema = z.object({
+  serviceName: z.string().min(1).default("next-app"),
+  serviceNamespace: z.string().min(1).optional(),
+  deploymentEnvironment: DeploymentEnvironmentSchema.default("development"),
+  exportLogs: z.boolean().default(true),
+  exportMetrics: z.boolean().default(true),
+  captureConsoleLogs: z.boolean().default(true),
+})
+
+export type OtelSignalsConfig = z.infer<typeof OtelSignalsConfigSchema>
+
+export const GrafanaServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("existing"),
+  orgSlug: z.string().min(1),
+  stackSlug: z.string().min(1),
+  region: z.string().min(1).default("us"),
+}).merge(OtelSignalsConfigSchema)
+
+export const NewRelicServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("existing"),
+  accountId: z.coerce.number().int().positive(),
+  region: z.enum(["us", "eu", "jp"]).default("us"),
+}).merge(OtelSignalsConfigSchema)
+
 export const MasterTokensSchema = z.object({
   sentry: z.string().min(1).optional(),
   posthog: z.string().min(1).optional(),
   resend: z.string().min(1).optional(),
+  brevo: z.string().min(1).optional(),
+  twilio: z.string().min(1).optional(),
+  telnyx: z.string().min(1).optional(),
   betterstack: z.string().min(1).optional(),
   turso: z.string().min(1).optional(),
+  grafana: z.string().min(1).optional(),
+  newrelic: z.string().min(1).optional(),
 })
 
 export type MasterTokens = z.infer<typeof MasterTokensSchema>
@@ -71,8 +163,13 @@ export const ServicesConfigSchema = z.object({
   sentry: SentryServiceConfigSchema.optional(),
   posthog: PostHogServiceConfigSchema.optional(),
   resend: ResendServiceConfigSchema.optional(),
+  brevo: BrevoServiceConfigSchema.optional(),
+  twilio: TwilioServiceConfigSchema.optional(),
+  telnyx: TelnyxServiceConfigSchema.optional(),
   betterstack: BetterStackServiceConfigSchema.optional(),
   turso: TursoServiceConfigSchema.optional(),
+  grafana: GrafanaServiceConfigSchema.optional(),
+  newrelic: NewRelicServiceConfigSchema.optional(),
 })
 
 export type ServicesConfig = z.infer<typeof ServicesConfigSchema>
@@ -85,7 +182,11 @@ export const BootstrapConfigSchema = z.object({
     dryRun: z.boolean().default(false),
     skipValidation: z.boolean().default(false),
     walkthrough: z.boolean().default(false),
+    injectTestHarness: z.boolean().default(false),
     packageManager: z.enum(["pnpm", "npm", "yarn", "bun"]).optional(),
+    nextApps: z.array(z.string().min(1)).optional(),
+    upgradeNext: z.boolean().default(false),
+    allowUnsupportedNext: z.boolean().default(false),
   }).default({}),
 })
 
