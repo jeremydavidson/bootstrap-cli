@@ -1,0 +1,34 @@
+---
+title: Troubleshooting
+description: Diagnose common Bootstrap CLI setup failures.
+keywords: [troubleshooting, Next.js, validation]
+---
+
+## The app is not discovered
+
+Pass the application explicitly with `--next-app`. The path is relative to
+`--dir`:
+
+```bash
+npx @jeremydavidson/bootstrap-cli \
+  --dir /path/to/monorepo \
+  --next-app apps/web
+```
+
+## A vendor API returns 401 or 403
+
+Check that the token type matches the adapter's prompt and that the vendor
+account is in the expected region. Run with one service enabled and inspect the
+reported stage before retrying.
+
+## Startup checks fail
+
+The generated checks verify connectivity when the application starts. Fix the
+missing environment variable or vendor access first. Set
+`SKIP_STARTUP_CHECKS=1` temporarily while diagnosing an unrelated application
+startup problem.
+
+## Changes are unexpected
+
+Run with `--dry-run`, use a clean branch, and inspect the generated
+`bootstrap.config.json` before running non-interactively.

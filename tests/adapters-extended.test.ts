@@ -630,8 +630,8 @@ describe("Brevo domain onboarding", () => {
       adapter.provision(
         {
           enabled: true,
-          domain: "disruptdev.com",
-          fromName: "Disrupt Dev",
+          domain: "example.com",
+          fromName: "Example",
           applyDnsViaCloudflare: false,
           brandedSubdomain: "",
         },
@@ -652,7 +652,7 @@ describe("Brevo domain onboarding", () => {
           text: async () => JSON.stringify({
             domains: [{
               id: 42,
-              domain_name: "disruptdev.com",
+              domain_name: "example.com",
               authenticated: true,
               verified: true,
             }],
@@ -660,12 +660,12 @@ describe("Brevo domain onboarding", () => {
         }
       }
 
-      if (url.includes("/senders/domains/disruptdev.com") && method === "GET") {
+      if (url.includes("/senders/domains/example.com") && method === "GET") {
         return {
           ok: true,
           status: 200,
           text: async () => JSON.stringify({
-            domain: "disruptdev.com",
+            domain: "example.com",
             verified: true,
             authenticated: true,
             dns_records: {
@@ -687,8 +687,8 @@ describe("Brevo domain onboarding", () => {
           text: async () => JSON.stringify({
             senders: [{
               id: 9,
-              email: "hello@disruptdev.com",
-              name: "Disrupt Dev",
+              email: "hello@example.com",
+              name: "Example",
               active: true,
             }],
           }),
@@ -704,16 +704,16 @@ describe("Brevo domain onboarding", () => {
       {
         enabled: true,
         mode: "existing",
-        domain: "disruptdev.com",
-        fromEmail: "hello@disruptdev.com",
-        fromName: "Disrupt Dev",
+        domain: "example.com",
+        fromEmail: "hello@example.com",
+        fromName: "Example",
         applyDnsViaCloudflare: false,
         brandedSubdomain: "",
       },
       "xkeysib-test",
     )
 
-    expect(secrets.domainName).toBe("disruptdev.com")
+    expect(secrets.domainName).toBe("example.com")
     expect(secrets.authenticated).toBe(true)
     expect(secrets.senderId).toBe("9")
     expect(secrets.dnsAppliedViaCloudflare).toBe(false)
@@ -721,7 +721,7 @@ describe("Brevo domain onboarding", () => {
 
   it("extracts DNS records when status is numeric", () => {
     const records = extractBrevoDnsRecords({
-      domain: "hnvy.com",
+      domain: "example.com",
       dns_records: {
         brevo_code: {
           type: "TXT",
@@ -744,7 +744,7 @@ describe("Brevo domain onboarding", () => {
 
   it("skips null DNS record slots from Brevo", () => {
     const records = extractBrevoDnsRecords({
-      domain: "hnvy.com",
+      domain: "example.com",
       dns_records: {
         brevo_code: {
           type: "TXT",
@@ -770,19 +770,19 @@ describe("Brevo domain onboarding", () => {
 
   it("extracts CNAME DKIM records from dkim1Record and dkim2Record", () => {
     const records = extractBrevoDnsRecords({
-      domain: "gatebooker.com",
+      domain: "example.com",
       dns_records: {
         dkim_record: null,
         dkim1Record: {
           type: "CNAME",
           host_name: "brevo1._domainkey",
-          value: "b1.gatebooker-com.dkim.brevo.com",
+          value: "b1.example-com.dkim.brevo.com",
           status: false,
         },
         dkim2Record: {
           type: "CNAME",
           host_name: "brevo2._domainkey",
-          value: "b2.gatebooker-com.dkim.brevo.com",
+          value: "b2.example-com.dkim.brevo.com",
           status: false,
         },
         brevo_code: {
@@ -811,26 +811,26 @@ describe("Brevo domain onboarding", () => {
     const { buildBrevoBrandingRecords, resolveBrandedSubdomain } = await import(
       "../src/adapters/brevo.adapter.js"
     )
-    expect(resolveBrandedSubdomain({ fromEmail: "hello@gatebooker.com" })).toBe("hello")
+    expect(resolveBrandedSubdomain({ fromEmail: "hello@example.com" })).toBe("hello")
     expect(resolveBrandedSubdomain({ brandedSubdomain: "" })).toBeUndefined()
     expect(resolveBrandedSubdomain({ brandedSubdomain: "mail" })).toBe("mail")
-    expect(buildBrevoBrandingRecords("gatebooker.com", "hello")).toEqual([
+    expect(buildBrevoBrandingRecords("example.com", "hello")).toEqual([
       {
         type: "CNAME",
         hostName: "hello",
-        value: "hello-gatebooker-com.brand.brevosend.com",
+        value: "hello-example-com.brand.brevosend.com",
         status: false,
       },
       {
         type: "CNAME",
         hostName: "r.hello",
-        value: "hello-gatebooker-com.r.brand.brevosend.com",
+        value: "hello-example-com.r.brand.brevosend.com",
         status: false,
       },
       {
         type: "CNAME",
         hostName: "img.hello",
-        value: "hello-gatebooker-com.img.brand.brevosend.com",
+        value: "hello-example-com.img.brand.brevosend.com",
         status: false,
       },
     ])
@@ -1165,14 +1165,14 @@ describe("Brevo domain onboarding", () => {
         ok: true,
         status: 200,
         text: async () => JSON.stringify({
-          domains: [{ id: 99, domain_name: "hnvy.com", verified: true, authenticated: false }],
+          domains: [{ id: 99, domain_name: "example.com", verified: true, authenticated: false }],
         }),
       })
       .mockResolvedValueOnce({
         ok: true,
         status: 200,
         text: async () => JSON.stringify({
-          domain: "hnvy.com",
+          domain: "example.com",
           verified: true,
           authenticated: false,
           dns_records: {
@@ -1189,7 +1189,7 @@ describe("Brevo domain onboarding", () => {
         ok: true,
         status: 200,
         text: async () => JSON.stringify({
-          domain: "hnvy.com",
+          domain: "example.com",
           verified: true,
           authenticated: false,
           dns_records: {
@@ -1211,7 +1211,7 @@ describe("Brevo domain onboarding", () => {
         ok: true,
         status: 200,
         text: async () => JSON.stringify({
-          domain: "hnvy.com",
+          domain: "example.com",
           verified: true,
           authenticated: true,
           dns_records: {
@@ -1228,7 +1228,7 @@ describe("Brevo domain onboarding", () => {
         ok: true,
         status: 200,
         text: async () => JSON.stringify({
-          senders: [{ id: 12, email: "hello@hnvy.com", name: "HNVY Wind", active: true }],
+          senders: [{ id: 12, email: "hello@example.com", name: "Example", active: true }],
         }),
       }) as unknown as typeof fetch
 
@@ -1238,9 +1238,9 @@ describe("Brevo domain onboarding", () => {
     const secrets = await adapter.provision(
       {
         enabled: true,
-        domain: "hnvy.com",
-        fromEmail: "hello@hnvy.com",
-        fromName: "HNVY Wind",
+        domain: "example.com",
+        fromEmail: "hello@example.com",
+        fromName: "Example",
         attemptAuthenticate: false,
         brandedSubdomain: "",
       },
@@ -1248,9 +1248,9 @@ describe("Brevo domain onboarding", () => {
     )
 
     expect(secrets.domainId).toBe("99")
-    expect(secrets.domainName).toBe("hnvy.com")
+    expect(secrets.domainName).toBe("example.com")
     expect(secrets.senderId).toBe("12")
-    expect(secrets.fromEmail).toBe("hello@hnvy.com")
+    expect(secrets.fromEmail).toBe("hello@example.com")
     expect(secrets.authenticated).toBe(true)
     expect(secrets.dnsRecords.length).toBeGreaterThan(0)
     expect(secrets.dnsRecords[0]?.value).toContain("brevo-code")
@@ -1521,7 +1521,7 @@ module.exports = nextConfig
           JSON.stringify({
             data: {
               id: "4809807",
-              attributes: { status: "pending", url: "https://www.hnvy.com" },
+              attributes: { status: "pending", url: "https://example.com/health" },
             },
           }),
       })
@@ -1531,7 +1531,7 @@ module.exports = nextConfig
     const result = await adapter.validate(
       {
         monitorId: "4809807",
-        monitorUrl: "https://www.hnvy.com",
+        monitorUrl: "https://example.com/health",
         monitorName: "Production health",
         apiToken: "bs_token",
         sourceId: "",
@@ -1544,7 +1544,7 @@ module.exports = nextConfig
       },
       {
         enabled: true,
-        monitorUrl: "https://www.hnvy.com",
+        monitorUrl: "https://example.com/health",
         monitorName: "Production health",
         checkFrequency: 180,
       },

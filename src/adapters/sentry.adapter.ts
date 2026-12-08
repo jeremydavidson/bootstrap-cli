@@ -728,7 +728,7 @@ export function buildSentryTestEnvelope(dsn: string): string {
     level: "error",
     message: "bootstrap-cli test exception",
     tags: { bootstrap: "true" },
-    extra: { source: "@org/bootstrap-cli" },
+    extra: { source: "@jeremydavidson/bootstrap-cli" },
     timestamp: Date.now() / 1000,
   })
   return `${header}\n${itemHeader}\n${payload}`

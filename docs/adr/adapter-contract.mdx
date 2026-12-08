@@ -1,0 +1,24 @@
+---
+title: "ADR: Adapter contract"
+description: Why integrations implement one explicit service interface.
+keywords: [ADR, architecture, adapters]
+---
+
+## Context
+
+Each vendor has different credentials, resource APIs, generated files, and
+validation behavior. A collection of vendor-specific commands would duplicate
+orchestration and make failures inconsistent.
+
+## Decision
+
+Integrations implement the `ServiceAdapter` interface. The runner owns
+discovery, installation, sequencing, and outcome reporting. The registry is
+explicit and typed.
+
+## Consequences
+
+Adding a provider requires a focused adapter and tests. The contract is easy to
+review, while vendor-specific complexity stays local. The interface does not
+pretend every provider has identical semantics; prompts and generated files
+remain adapter-owned.

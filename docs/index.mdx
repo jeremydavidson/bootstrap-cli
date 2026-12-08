@@ -1,0 +1,25 @@
+---
+title: Bootstrap CLI
+description: Provision and validate developer service integrations in an existing Next.js application.
+keywords: [Next.js, CLI, observability, integrations]
+---
+
+Bootstrap CLI turns vendor setup into a repeatable, reviewable workflow. It
+discovers Next.js applications, provisions selected services, installs their
+dependencies, injects integration code, and validates the result.
+
+<Card title="Quickstart" icon="rocket" href="/quickstart">
+  Install and run the CLI against an existing application.
+</Card>
+
+<Card title="Architecture" icon="diagram-project" href="/architecture">
+  Understand the adapter contract and staged runner.
+</Card>
+
+## Scope
+
+The CLI is intentionally Next.js-first and supports Next.js 15 and 16. It
+handles app and `src/app` layouts, monorepos, and npm, pnpm, Yarn, and Bun.
+
+It is not a general framework generator. It changes an existing application
+only after configuration and can preview the operation with `--dry-run`.

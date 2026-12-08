@@ -1,0 +1,31 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "name": "Bootstrap CLI",
+  "description": "Provision and validate developer service integrations in Next.js applications.",
+  "theme": "mint",
+  "colors": {
+    "primary": "#0f766e",
+    "light": "#14b8a6",
+    "dark": "#0f766e"
+  },
+  "navigation": {
+    "groups": [
+      {
+        "group": "Start",
+        "pages": ["index", "quickstart", "cli-reference"]
+      },
+      {
+        "group": "Understand",
+        "pages": ["architecture", "security", "troubleshooting"]
+      },
+      {
+        "group": "Decisions",
+        "pages": ["adr/adapter-contract", "adr/next-first"]
+      },
+      {
+        "group": "API reference",
+        "pages": ["reference"]
+      }
+    ]
+  }
+}

@@ -1,0 +1,23 @@
+---
+title: "ADR: Next.js first"
+description: Why Bootstrap CLI focuses on Next.js before other frameworks.
+keywords: [ADR, Next.js, scope]
+---
+
+## Context
+
+Integration code depends on framework entrypoints, layouts, configuration
+formats, and server instrumentation. Supporting several frameworks would make
+the mutation engine broad before its behavior is proven.
+
+## Decision
+
+Support Next.js 15 and 16, including common monorepo and router layouts. Keep
+the adapter contract independent enough for future frameworks, but do not claim
+support until discovery and injection are tested for them.
+
+## Consequences
+
+The initial product has a clear support boundary and stronger validation. Users
+of other frameworks can still inspect the adapters, but the CLI reports its
+Next.js-first scope honestly.

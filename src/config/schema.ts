@@ -5,7 +5,6 @@ export const ServiceCategorySchema = z.enum([
   "email",
   "sms",
   "analytics",
-  "auth",
   "database",
   "uptime",
 ])

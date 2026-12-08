@@ -1,0 +1,8 @@
+{
+  "entryPoints": ["src/adapters/base.ts", "src/config/schema.ts"],
+  "out": "docs/reference",
+  "plugin": ["typedoc-plugin-markdown"],
+  "exclude": ["**/*.test.ts"],
+  "readme": "none",
+  "sort": ["source-order"]
+}

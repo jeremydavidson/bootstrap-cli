@@ -1,0 +1,40 @@
+---
+title: Quickstart
+description: Run Bootstrap CLI interactively or from a checked-in configuration.
+keywords: [installation, npx, Next.js]
+---
+
+## Install
+
+Run the published package without a global install:
+
+```bash
+npx @jeremydavidson/bootstrap-cli --dir /path/to/your-app
+```
+
+The interactive flow discovers supported Next.js applications and asks which
+services to configure. Use `--dry-run` first when working with an unfamiliar
+project.
+
+## Repeat a setup
+
+```bash
+npx @jeremydavidson/bootstrap-cli \
+  --config ./bootstrap.config.json \
+  --non-interactive
+```
+
+Keep tokens outside source control. The repository's default ignore rules cover
+`.env`, `.env.local`, `.env.bootstrap`, and `bootstrap.config.json`.
+
+## Verify the result
+
+Run the target application's normal checks after the CLI completes:
+
+```bash
+yarn lint
+yarn build
+```
+
+Use `--inject-test-harness` to add fetch-only `/platform-lab` pages for
+integration smoke testing.

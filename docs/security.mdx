@@ -1,0 +1,19 @@
+---
+title: Security
+description: Credential handling and safe operating practices.
+keywords: [security, credentials, tokens]
+---
+
+Bootstrap CLI requires vendor credentials because it calls vendor APIs on your
+behalf. It does not send credentials to this project or to a proxy service.
+
+Use these safeguards:
+
+- Start with `--dry-run`.
+- Keep `.env.bootstrap` and configuration files containing tokens ignored.
+- Use the least-privileged vendor token that supports the selected operation.
+- Review generated files before committing.
+- Rotate a token immediately if it is printed, committed, or shared.
+
+The CLI can write provider credentials into the target application's local
+environment. Treat the target directory as sensitive during and after a run.

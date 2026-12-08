@@ -307,7 +307,7 @@ function toDnsRecords(
 
 /**
  * Brevo labels dotted domains with hyphens in CNAME targets
- * (gatebooker.com → gatebooker-com).
+ * (example.com → example-com).
  */
 export function brevoDnsDomainLabel(domain: string): string {
   return domain.trim().toLowerCase().replace(/\./g, "-")
@@ -1290,7 +1290,7 @@ Config snapshot: \`config/brevo-domain.json\`
             },
             to: [{ email: to }],
             subject: "bootstrap-cli test email",
-            htmlContent: "<p>Synthetic test from @org/bootstrap-cli (Brevo)</p>",
+            htmlContent: "<p>Synthetic test from @jeremydavidson/bootstrap-cli (Brevo)</p>",
           },
         },
       )

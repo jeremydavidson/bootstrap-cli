@@ -53,17 +53,17 @@ describe("Brevo existing-domain prompts", () => {
       verified: true,
     })).toBe(true)
     expect(extractBrevoDomainList({
-      domains: [{ domain_name: "disruptdev.com", authenticated: 1 }],
+      domains: [{ domain_name: "example.com", authenticated: 1 }],
     })).toEqual([{
       id: undefined,
-      domain_name: "disruptdev.com",
+      domain_name: "example.com",
       authenticated: true,
       verified: false,
     }])
   })
 
   it("confirms reuse and skips further Brevo questions when the domain is authenticated", async () => {
-    vi.mocked(prompts.text).mockResolvedValueOnce("disruptdev.com")
+    vi.mocked(prompts.text).mockResolvedValueOnce("example.com")
     vi.mocked(prompts.confirm).mockResolvedValueOnce(true)
     vi.mocked(prompts.spinner).mockReturnValue({
       start: vi.fn(),
@@ -75,12 +75,12 @@ describe("Brevo existing-domain prompts", () => {
       const url = String(input)
       const method = (init?.method ?? "GET").toUpperCase()
 
-      if (url.includes("/senders/domains/disruptdev.com") && method === "GET") {
+      if (url.includes("/senders/domains/example.com") && method === "GET") {
         return {
           ok: true,
           status: 200,
           text: async () => JSON.stringify({
-            domain: "disruptdev.com",
+            domain: "example.com",
             verified: true,
             authenticated: true,
             dns_records: {},
@@ -95,8 +95,8 @@ describe("Brevo existing-domain prompts", () => {
           text: async () => JSON.stringify({
             senders: [{
               id: 9,
-              email: "hello@disruptdev.com",
-              name: "Disrupt Dev",
+              email: "hello@example.com",
+              name: "Example",
               active: true,
             }],
           }),
@@ -113,9 +113,9 @@ describe("Brevo existing-domain prompts", () => {
     expect(config).toEqual({
       enabled: true,
       mode: "existing",
-      domain: "disruptdev.com",
-      fromEmail: "hello@disruptdev.com",
-      fromName: "Disrupt Dev",
+      domain: "example.com",
+      fromEmail: "hello@example.com",
+      fromName: "Example",
       applyDnsViaCloudflare: false,
       brandedSubdomain: "",
     })
@@ -124,7 +124,7 @@ describe("Brevo existing-domain prompts", () => {
   })
 
   it("reuses a verified domain even when authenticated is numeric", async () => {
-    vi.mocked(prompts.text).mockResolvedValueOnce("disruptdev.com")
+    vi.mocked(prompts.text).mockResolvedValueOnce("example.com")
     vi.mocked(prompts.confirm).mockResolvedValueOnce(true)
     vi.mocked(prompts.spinner).mockReturnValue({
       start: vi.fn(),
@@ -134,12 +134,12 @@ describe("Brevo existing-domain prompts", () => {
 
     globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input)
-      if (url.includes("/senders/domains/disruptdev.com")) {
+      if (url.includes("/senders/domains/example.com")) {
         return {
           ok: true,
           status: 200,
           text: async () => JSON.stringify({
-            domain: "disruptdev.com",
+            domain: "example.com",
             verified: 1,
             authenticated: 0,
             dns_records: {},
@@ -160,7 +160,7 @@ describe("Brevo existing-domain prompts", () => {
       masterToken: "xkeysib-test",
     })
     expect(config.mode).toBe("existing")
-    expect(config.domain).toBe("disruptdev.com")
+    expect(config.domain).toBe("example.com")
   })
 
   it("continues full setup when the domain is not authenticated yet", async () => {

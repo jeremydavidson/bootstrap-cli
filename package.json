@@ -1,12 +1,24 @@
 {
-  "name": "@org/bootstrap-cli",
+  "name": "@jeremydavidson/bootstrap-cli",
   "version": "0.1.0",
-  "description": "CLI to provision, configure, test, and validate third-party developer service integrations",
+  "description": "Provision, configure, and validate developer service integrations in Next.js applications",
   "type": "module",
   "bin": "./dist/index.js",
   "files": [
     "dist"
   ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jeremydavidson/bootstrap-cli.git"
+  },
+  "homepage": "https://github.com/jeremydavidson/bootstrap-cli#readme",
+  "bugs": {
+    "url": "https://github.com/jeremydavidson/bootstrap-cli/issues"
+  },
+  "author": "Jeremy Davidson",
+  "publishConfig": {
+    "access": "public"
+  },
   "engines": {
     "node": ">=18"
   },
@@ -18,6 +30,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
+    "docs:api": "typedoc",
     "prepublishOnly": "yarn build"
   },
   "dependencies": {
@@ -38,6 +51,8 @@
     "tsx": "^4.19.3",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.31.0",
+    "typedoc": "^0.28.14",
+    "typedoc-plugin-markdown": "^4.9.0",
     "vitest": "^3.1.2"
   },
   "keywords": [
@@ -49,7 +64,10 @@
     "twilio",
     "telnyx",
     "monitoring",
-    "npx"
+    "npx",
+    "nextjs",
+    "observability",
+    "developer-tools"
   ],
   "license": "MIT"
 }

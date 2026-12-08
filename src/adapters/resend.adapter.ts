@@ -174,7 +174,7 @@ export async function sendBootstrapEmail(to: string): Promise<void> {
             from: `bootstrap@${secrets.domainName}`,
             to: [to],
             subject: "bootstrap-cli test email",
-            html: "<p>Synthetic test from @org/bootstrap-cli</p>",
+            html: "<p>Synthetic test from @jeremydavidson/bootstrap-cli</p>",
           },
         },
       )

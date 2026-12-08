@@ -376,16 +376,16 @@ describe("SentryAdapter", () => {
       if (url.startsWith("https://sentry.io/")) {
         return jsonErr(403, "Invalid region")
       }
-      if (url === "https://us.sentry.io/api/0/organizations/disrupt-dev/?detailed=0") {
+      if (url === "https://us.sentry.io/api/0/organizations/acme/?detailed=0") {
         return jsonOk({
-          slug: "disrupt-dev",
+          slug: "acme",
           links: { regionUrl: "https://us.sentry.io" },
         })
       }
-      if (url === "https://us.sentry.io/api/0/organizations/disrupt-dev/teams/" && method === "GET") {
-        return jsonOk([{ slug: "disrupt-dev", name: "disrupt-dev" }])
+      if (url === "https://us.sentry.io/api/0/organizations/acme/teams/" && method === "GET") {
+        return jsonOk([{ slug: "acme", name: "acme" }])
       }
-      if (url.includes("/teams/disrupt-dev/disrupt-dev/projects/") && method === "POST") {
+      if (url.includes("/teams/acme/acme/projects/") && method === "POST") {
         return jsonOk({ id: "42", slug: "setup-tailwind", name: "setup-tailwind" }, 201)
       }
       if (url.endsWith("/keys/") && method === "GET") {
@@ -402,7 +402,7 @@ describe("SentryAdapter", () => {
       {
         enabled: true,
         mode: "create",
-        orgSlug: "disrupt-dev",
+        orgSlug: "acme",
         projectName: "setup-tailwind",
         platform: "javascript-nextjs",
       },
@@ -441,7 +441,7 @@ describe("SentryAdapter", () => {
   it("matches an existing project from the org list after a 403 on GET by slug", async () => {
     globalThis.fetch = vi.fn()
       .mockResolvedValueOnce(jsonOk({
-        slug: "disrupt-dev",
+        slug: "acme",
         links: { regionUrl: "https://us.sentry.io" },
       }))
       .mockResolvedValueOnce(jsonErr(403, "Forbidden"))
@@ -457,7 +457,7 @@ describe("SentryAdapter", () => {
       {
         enabled: true,
         mode: "existing",
-        orgSlug: "disrupt-dev",
+        orgSlug: "acme",
         projectName: "setup-tailwind",
         projectSlug: "setup-tailwind",
         platform: "javascript-nextjs",
@@ -472,16 +472,16 @@ describe("SentryAdapter", () => {
     const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input)
       const method = init?.method ?? "GET"
-      if (url.includes("/organizations/disrupt-dev/?detailed=0")) {
+      if (url.includes("/organizations/acme/?detailed=0")) {
         return jsonOk({
-          slug: "disrupt-dev",
+          slug: "acme",
           links: { regionUrl: "https://us.sentry.io" },
         })
       }
-      if (url.includes("/organizations/disrupt-dev/teams/") && method === "GET") {
-        return jsonOk([{ slug: "disrupt-dev", name: "disrupt-dev" }])
+      if (url.includes("/organizations/acme/teams/") && method === "GET") {
+        return jsonOk([{ slug: "acme", name: "acme" }])
       }
-      if (url.includes("/teams/disrupt-dev/disrupt-dev/projects/") && method === "POST") {
+      if (url.includes("/teams/acme/acme/projects/") && method === "POST") {
         return jsonOk({ id: "42", slug: "setup-tailwind", name: "setup-tailwind" }, 201)
       }
       if (url.endsWith("/keys/") && method === "GET") {
@@ -498,7 +498,7 @@ describe("SentryAdapter", () => {
       {
         enabled: true,
         mode: "create",
-        orgSlug: "disrupt-dev",
+        orgSlug: "acme",
         projectName: "setup-tailwind",
         teamSlug: "my-team",
         platform: "javascript-nextjs",
@@ -509,7 +509,7 @@ describe("SentryAdapter", () => {
     expect(secrets.projectSlug).toBe("setup-tailwind")
     expect(fetchMock.mock.calls.some(([request, init]) => {
       const url = String(request)
-      return url.includes("/teams/disrupt-dev/disrupt-dev/projects/")
+      return url.includes("/teams/acme/acme/projects/")
         && (init?.method ?? "GET") === "POST"
     })).toBe(true)
   })

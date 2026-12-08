@@ -1,0 +1,27 @@
+---
+title: Architecture
+description: How Bootstrap CLI provisions and validates integrations.
+keywords: [architecture, adapters, TypeScript]
+---
+
+The runner keeps vendor-specific behavior behind a small adapter contract.
+Each adapter prompts for configuration, provisions resources, injects code,
+validates the integration, and reports walkthrough data.
+
+```mermaid
+flowchart LR
+  discover[DiscoverNextApps] --> configure[Configure]
+  configure --> provision[Provision]
+  provision --> install[InstallDependencies]
+  install --> inject[InjectCode]
+  inject --> validate[Validate]
+  validate --> report[ReportOutcomes]
+```
+
+Failures are recorded per service so one vendor outage does not hide the
+results of unrelated integrations. The dry-run path stops before provisioning
+and mutation.
+
+The primary extension point is `ServiceAdapter` in
+`src/adapters/base.ts`. The registry is explicit, which keeps supported
+services discoverable and makes configuration validation straightforward.

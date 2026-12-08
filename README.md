@@ -1,78 +1,66 @@
 # Bootstrap CLI
 
-TypeScript CLI that provisions, configures, tests, and validates third-party developer
-service integrations for web applications. The npm name is `@org/bootstrap-cli`; it is
-**not published**, so `npx @org/bootstrap-cli` from the public registry will not work.
+Provision, configure, and validate developer service integrations in an existing
+Next.js application from one repeatable command.
+
+[![CI](https://github.com/jeremydavidson/bootstrap-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/jeremydavidson/bootstrap-cli/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/%40jeremydavidson%2Fbootstrap-cli)](https://www.npmjs.com/package/@jeremydavidson/bootstrap-cli)
+
+Bootstrap CLI turns a set of vendor credentials and a small configuration into
+reviewable application changes: dependencies, environment variables, integration
+clients, startup checks, and optional synthetic validation pages.
+
+## Quick start
+
+```bash
+npx @jeremydavidson/bootstrap-cli --dir /path/to/your-next-app
+```
+
+For CI or repeatable local runs:
+
+```bash
+npx @jeremydavidson/bootstrap-cli \
+  --config ./bootstrap.config.json \
+  --non-interactive
+```
+
+Use `--dry-run` before making changes. Credentials are written only to the ignored
+`.env.bootstrap` file when configuration persistence is requested.
+
+## Why this exists
+
+Service setup usually becomes a sequence of vendor dashboards, inconsistent snippets,
+and integration code that is hard to verify. Bootstrap CLI provides one adapter contract
+and one staged runner: discover the app, provision resources, install dependencies,
+inject code, validate the integration, and report failures by service.
+
+The project is intentionally Next.js-first. It supports Next.js 15 and 16, including
+monorepos and both `app` and `src/app` layouts.
 
 ## Run against any project
 
-From this machine, the shortest path is the `setup-monitoring` wrapper (see below). You
-do **not** need to publish to npm.
+The published package is the recommended entry point. A local checkout is useful
+when contributing.
 
-### PATH wrapper (recommended)
-
-`scripts/setup-monitoring` lives next to this package. After it is on your `PATH`
-(this repo’s `scripts/` folder, or a symlink in `~/.local/bin`):
+## Local development
 
 ```bash
-cd /path/to/your-app
-setup-monitoring
-```
-
-That is the same as `setup-monitoring --dir "$PWD"`. You can also pass a path:
-
-```bash
-setup-monitoring --dir /path/to/your-app
-setup-monitoring --dir /path/to/your-app --inject-test-harness --dry-run
-setup-monitoring --config /path/to/bootstrap.config.json --non-interactive
-```
-
-Override the package location with `SETUP_MONITORING_HOME` if this repo is not at
-`…/setup-monitoring` next to `scripts/`.
-
-### npx without a registry
-
-npx can execute a **local folder** that has `package.json` `bin`. Build once, then:
-
-```bash
-npx --yes /Users/jeremy/dev/tools/setup-monitoring --dir /path/to/your-app
-```
-
-`--yes` skips the install prompt. The first run may copy the package into the npx cache;
-later runs reuse it. If `dist/index.js` is missing, run `yarn build` in `setup-monitoring`
-first.
-
-Equivalent without npx:
-
-```bash
-cd /Users/jeremy/dev/tools/setup-monitoring
+cd bootstrap-cli
 yarn install
 yarn build
-node dist/index.js --dir /path/to/your-app
-```
-
-`npm link` / `yarn link` from `setup-monitoring` also exposes the `bootstrap-cli` bin
-globally, still without publishing.
-
-## Quick start (from this package)
-
-```bash
-cd setup-monitoring
-yarn install
-yarn build
-node dist/index.js --help
+./dist/index.js --help
 ```
 
 ### Interactive
 
 ```bash
-setup-monitoring --dir ../my-app
+bootstrap-cli --dir ../my-app
 ```
 
 ### Non-interactive
 
 ```bash
-setup-monitoring --config ./bootstrap.config.json --non-interactive
+bootstrap-cli --config ./bootstrap.config.json --non-interactive
 ```
 
 ## Services
@@ -131,8 +119,8 @@ upgraded with the official codemod before injection. Versions newer than 16 are
 reported; the codemod cannot move them back into range.
 
 ```bash
-setup-monitoring --dir /path/to/monorepo --next-app packages/web --next-app packages/portal
-setup-monitoring --config ./bootstrap.config.json --non-interactive --upgrade-next
+bootstrap-cli --dir /path/to/monorepo --next-app packages/web --next-app packages/portal
+bootstrap-cli --config ./bootstrap.config.json --non-interactive --upgrade-next
 ```
 
 ```json
@@ -227,3 +215,14 @@ yarn test
 yarn test:coverage
 yarn build
 ```
+
+## Limitations
+
+- Next.js 15 and 16 are the supported framework versions.
+- The CLI mutates an existing application; it is not a general-purpose app generator.
+- Vendor APIs, account permissions, regional availability, and DNS propagation can
+  affect provisioning.
+- Authentication providers are not currently included.
+
+See the [Mintlify documentation](https://jeremydavidson.github.io/bootstrap-cli/)
+for the architecture, security model, and provider-specific details.

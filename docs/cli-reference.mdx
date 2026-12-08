@@ -1,0 +1,21 @@
+---
+title: CLI reference
+description: Command-line options for Bootstrap CLI.
+keywords: [CLI, flags, configuration]
+---
+
+| Option | Purpose |
+| --- | --- |
+| `--dir <path>` | Target application directory |
+| `--config <path>` | Load a JSON configuration |
+| `--non-interactive` | Run without prompts |
+| `--dry-run` | Skip provisioning and file mutations |
+| `--skip-validation` | Skip synthetic vendor checks |
+| `--walkthrough` | Show live resource status |
+| `--inject-test-harness` | Add `/platform-lab` proof pages |
+| `--next-app <path>` | Select an app in a monorepo; repeatable |
+| `--upgrade-next` | Run the official upgrade codemod for older Next.js |
+| `--allow-unsupported-next` | Continue outside the supported version range |
+
+Non-interactive runs require a configuration file. See
+`bootstrap.config.example.json` for the schema and token names.
