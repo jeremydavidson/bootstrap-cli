@@ -47,7 +47,7 @@
   "deploy": [
     {
       "id": "npm",
-      "command": "npm publish",
+      "command": "npm publish --registry https://registry.npmjs.org",
       "when": {
         "versionBumped": true
       }
