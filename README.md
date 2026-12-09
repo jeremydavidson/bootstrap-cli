@@ -5,10 +5,13 @@ Next.js application from one repeatable command.
 
 [![CI](https://github.com/jeremydavidson/bootstrap-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/jeremydavidson/bootstrap-cli/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/%40jeremydavidson%2Fbootstrap-cli)](https://www.npmjs.com/package/@jeremydavidson/bootstrap-cli)
+[![Coverage](https://codecov.io/gh/jeremydavidson/bootstrap-cli/branch/main/graph/badge.svg)](https://codecov.io/gh/jeremydavidson/bootstrap-cli)
 
 Bootstrap CLI turns a set of vendor credentials and a small configuration into
 reviewable application changes: dependencies, environment variables, integration
 clients, startup checks, and optional synthetic validation pages.
+
+The reproducible terminal demo is in [`demo/bootstrap-cli.tape`](demo/bootstrap-cli.tape).
 
 ## Quick start
 
