@@ -11,7 +11,9 @@ Bootstrap CLI turns a set of vendor credentials and a small configuration into
 reviewable application changes: dependencies, environment variables, integration
 clients, startup checks, and optional synthetic validation pages.
 
-The reproducible terminal demo is in [`demo/bootstrap-cli.tape`](demo/bootstrap-cli.tape).
+![Bootstrap CLI demo](demo/bootstrap-cli.svg)
+
+The reproducible terminal demo script is in [`demo/bootstrap-cli.tape`](demo/bootstrap-cli.tape).
 
 ## Quick start
 

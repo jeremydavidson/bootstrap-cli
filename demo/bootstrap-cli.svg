@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="420" viewBox="0 0 960 420" role="img" aria-label="Bootstrap CLI demo">
+  <rect width="960" height="420" rx="16" fill="#0b1220"/>
+  <rect x="16" y="16" width="928" height="388" rx="12" fill="#111827"/>
+  <circle cx="48" cy="48" r="7" fill="#ef4444"/>
+  <circle cx="72" cy="48" r="7" fill="#f59e0b"/>
+  <circle cx="96" cy="48" r="7" fill="#22c55e"/>
+  <text x="40" y="100" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">$ npx @jeremydavidson/bootstrap-cli --dir ./my-app</text>
+  <text x="40" y="140" fill="#67e8f9" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18"> bootstrap-cli </text>
+  <text x="40" y="180" fill="#e2e8f0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">◆ Select services to provision</text>
+  <text x="40" y="210" fill="#86efac" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">✔ Sentry  ✔ PostHog  ✔ Grafana Cloud  ✔ Generic OTLP</text>
+  <text x="40" y="250" fill="#e2e8f0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">[2/5] Provisioning resources…</text>
+  <text x="40" y="280" fill="#e2e8f0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">[3/5] Installing dependencies and injecting code…</text>
+  <text x="40" y="310" fill="#e2e8f0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">[4/5] Validating integrations…</text>
+  <text x="40" y="350" fill="#86efac" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">✔ Bootstrap complete</text>
+</svg>
