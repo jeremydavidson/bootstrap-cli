@@ -376,7 +376,7 @@ export function PostHogProvider({ children }: { children: ReactNode }) {
           event: "$bootstrap_test",
           properties: {
             distinct_id: "bootstrap-cli",
-            source: "@jeremydavidson/bootstrap-cli",
+            source: "@crossingcontour/bootstrap-cli",
             $lib: "bootstrap-cli",
           },
         }),

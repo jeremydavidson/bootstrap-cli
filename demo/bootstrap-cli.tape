@@ -5,9 +5,9 @@ Set Height 650
 Set Theme "Catppuccin Mocha"
 Set TypingSpeed 35ms
 
-Type `npx @jeremydavidson/bootstrap-cli --help`
+Type `npx @crossingcontour/bootstrap-cli --help`
 Enter
 Sleep 2s
-Type `npx @jeremydavidson/bootstrap-cli --dir ./example-app --dry-run`
+Type `npx @crossingcontour/bootstrap-cli --dir ./example-app --dry-run`
 Enter
 Sleep 2s

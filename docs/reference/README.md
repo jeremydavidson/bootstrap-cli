@@ -1,8 +1,8 @@
-**@jeremydavidson/bootstrap-cli**
+**@crossingcontour/bootstrap-cli**
 
 ***
 
-# @jeremydavidson/bootstrap-cli
+# @crossingcontour/bootstrap-cli
 
 ## Modules
 

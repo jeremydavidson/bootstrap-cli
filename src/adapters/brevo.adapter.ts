@@ -1277,7 +1277,7 @@ Config snapshot: \`config/brevo-domain.json\`
             },
             to: [{ email: to }],
             subject: "bootstrap-cli test email",
-            htmlContent: "<p>Synthetic test from @jeremydavidson/bootstrap-cli (Brevo)</p>",
+            htmlContent: "<p>Synthetic test from @crossingcontour/bootstrap-cli (Brevo)</p>",
           },
         },
       )

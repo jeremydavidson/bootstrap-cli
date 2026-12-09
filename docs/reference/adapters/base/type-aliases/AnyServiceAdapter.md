@@ -1,8 +1,8 @@
-[**@jeremydavidson/bootstrap-cli**](../../../README.md)
+[**@crossingcontour/bootstrap-cli**](../../../README.md)
 
 ***
 
-[@jeremydavidson/bootstrap-cli](../../../README.md) / [adapters/base](../README.md) / AnyServiceAdapter
+[@crossingcontour/bootstrap-cli](../../../README.md) / [adapters/base](../README.md) / AnyServiceAdapter
 
 # Type Alias: AnyServiceAdapter
 

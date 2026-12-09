@@ -494,7 +494,7 @@ async function maybeSaveConfig(
   logger.info("Re-run non-interactively with:")
   console.log(
     pc.bold(
-      "  npx @jeremydavidson/bootstrap-cli --config ./bootstrap.config.json --non-interactive",
+      "  npx @crossingcontour/bootstrap-cli --config ./bootstrap.config.json --non-interactive",
     ),
   )
   console.log("")

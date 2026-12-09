@@ -4,7 +4,7 @@
   <circle cx="48" cy="48" r="7" fill="#ef4444"/>
   <circle cx="72" cy="48" r="7" fill="#f59e0b"/>
   <circle cx="96" cy="48" r="7" fill="#22c55e"/>
-  <text x="40" y="100" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">$ npx @jeremydavidson/bootstrap-cli --dir ./my-app</text>
+  <text x="40" y="100" fill="#94a3b8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">$ npx @crossingcontour/bootstrap-cli --dir ./my-app</text>
   <text x="40" y="140" fill="#67e8f9" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18"> bootstrap-cli </text>
   <text x="40" y="180" fill="#e2e8f0" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">◆ Select services to provision</text>
   <text x="40" y="210" fill="#86efac" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="18">✔ Sentry  ✔ PostHog  ✔ Grafana Cloud  ✔ Generic OTLP</text>

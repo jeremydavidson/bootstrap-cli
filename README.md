@@ -4,7 +4,7 @@ Provision, configure, and validate developer service integrations in an existing
 Next.js application from one repeatable command.
 
 [![CI](https://github.com/jeremydavidson/bootstrap-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/jeremydavidson/bootstrap-cli/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/%40jeremydavidson%2Fbootstrap-cli)](https://www.npmjs.com/package/@jeremydavidson/bootstrap-cli)
+[![npm](https://img.shields.io/npm/v/%40jeremydavidson%2Fbootstrap-cli)](https://www.npmjs.com/package/@crossingcontour/bootstrap-cli)
 [![Coverage](https://codecov.io/gh/jeremydavidson/bootstrap-cli/branch/main/graph/badge.svg)](https://codecov.io/gh/jeremydavidson/bootstrap-cli)
 
 Bootstrap CLI turns a set of vendor credentials and a small configuration into
@@ -18,13 +18,13 @@ The reproducible terminal demo script is in [`demo/bootstrap-cli.tape`](demo/boo
 ## Quick start
 
 ```bash
-npx @jeremydavidson/bootstrap-cli --dir /path/to/your-next-app
+npx @crossingcontour/bootstrap-cli --dir /path/to/your-next-app
 ```
 
 For CI or repeatable local runs:
 
 ```bash
-npx @jeremydavidson/bootstrap-cli \
+npx @crossingcontour/bootstrap-cli \
   --config ./bootstrap.config.json \
   --non-interactive
 ```

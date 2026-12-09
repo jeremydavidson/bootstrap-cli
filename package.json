@@ -1,5 +1,5 @@
 {
-  "name": "@jeremydavidson/bootstrap-cli",
+  "name": "@crossingcontour/bootstrap-cli",
   "version": "0.1.0",
   "description": "Provision, configure, and validate developer service integrations in Next.js applications",
   "type": "module",

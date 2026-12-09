@@ -1,8 +1,8 @@
-[**@jeremydavidson/bootstrap-cli**](../../../README.md)
+[**@crossingcontour/bootstrap-cli**](../../../README.md)
 
 ***
 
-[@jeremydavidson/bootstrap-cli](../../../README.md) / [config/schema](../README.md) / WalkthroughData
+[@crossingcontour/bootstrap-cli](../../../README.md) / [config/schema](../README.md) / WalkthroughData
 
 # Type Alias: WalkthroughData
 

@@ -1,8 +1,8 @@
-[**@jeremydavidson/bootstrap-cli**](../../../README.md)
+[**@crossingcontour/bootstrap-cli**](../../../README.md)
 
 ***
 
-[@jeremydavidson/bootstrap-cli](../../../README.md) / [config/schema](../README.md) / PostHogServiceConfig
+[@crossingcontour/bootstrap-cli](../../../README.md) / [config/schema](../README.md) / PostHogServiceConfig
 
 # Type Alias: PostHogServiceConfig
 
