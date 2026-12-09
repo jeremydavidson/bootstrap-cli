@@ -889,6 +889,7 @@ describe("runBootstrap dry-run pipeline", () => {
       services: {
         sentry: {
           enabled: true,
+          mode: "create",
           orgSlug: "acme",
           projectName: "web",
           platform: "javascript-nextjs",
@@ -901,6 +902,9 @@ describe("runBootstrap dry-run pipeline", () => {
         dryRun: true,
         skipValidation: false,
         walkthrough: false,
+        injectTestHarness: false,
+        upgradeNext: false,
+        allowUnsupportedNext: false,
       },
     })
 
@@ -915,6 +919,7 @@ describe("runBootstrap dry-run pipeline", () => {
       services: {
         sentry: {
           enabled: true,
+          mode: "create",
           orgSlug: "acme",
           projectName: "web",
           platform: "javascript-nextjs",
@@ -926,6 +931,8 @@ describe("runBootstrap dry-run pipeline", () => {
         skipValidation: true,
         walkthrough: false,
         injectTestHarness: true,
+        upgradeNext: false,
+        allowUnsupportedNext: false,
       },
     })
     const messages = info.mock.calls.map((call) => String(call[1] ?? call[0]))
@@ -938,12 +945,14 @@ describe("runBootstrap dry-run pipeline", () => {
       services: {
         sentry: {
           enabled: true,
+          mode: "create",
           orgSlug: "acme",
           projectName: "web",
           platform: "javascript-nextjs",
         },
         posthog: {
           enabled: true,
+          mode: "create",
           projectName: "web",
           host: "https://us.i.posthog.com",
         },
@@ -955,6 +964,9 @@ describe("runBootstrap dry-run pipeline", () => {
         dryRun: true,
         skipValidation: true,
         walkthrough: false,
+        injectTestHarness: false,
+        upgradeNext: false,
+        allowUnsupportedNext: false,
       },
     })
 

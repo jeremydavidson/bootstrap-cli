@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest"
 
-const spawnMock = vi.fn(() => ({ unref: vi.fn() }))
-const passwordMock = vi.fn(async () => "typed-token")
-const isCancelMock = vi.fn(() => false)
+const spawnMock = vi.fn((..._args: unknown[]) => ({ unref: vi.fn() }))
+const passwordMock = vi.fn(async (..._args: unknown[]) => "typed-token")
+const isCancelMock = vi.fn((..._args: unknown[]) => false)
 
 vi.mock("node:child_process", () => ({
   spawn: spawnMock,

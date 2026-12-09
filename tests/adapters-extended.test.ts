@@ -167,6 +167,7 @@ describe("Sentry validate and walkthrough", () => {
     }
     const config = {
       enabled: true,
+      mode: "create" as const,
       orgSlug: "acme",
       projectName: "web",
       platform: "javascript-nextjs" as const,
@@ -199,6 +200,7 @@ describe("Sentry validate and walkthrough", () => {
       },
       {
         enabled: true,
+        mode: "create",
         orgSlug: "acme",
         projectName: "web",
         platform: "javascript-nextjs",
@@ -230,6 +232,7 @@ describe("PostHog inject and walkthrough", () => {
     }
     const config = {
       enabled: true,
+      mode: "create" as const,
       projectName: "web",
       host: "https://us.i.posthog.com",
     }
@@ -684,6 +687,7 @@ describe("Brevo domain onboarding", () => {
       adapter.provision(
         {
           enabled: true,
+          mode: "create",
           domain: "example.com",
           fromName: "Example",
           applyDnsViaCloudflare: false,
@@ -1002,6 +1006,7 @@ describe("Brevo domain onboarding", () => {
     const logSpy = vi.spyOn(console, "log").mockImplementation(() => undefined)
     const config = {
       enabled: true,
+      mode: "create" as const,
       domain: "example.com",
       fromEmail: "hello@example.com",
       fromName: "Bootstrap",
@@ -1185,6 +1190,7 @@ describe("Brevo domain onboarding", () => {
     const secrets = await adapter.provision(
       {
         enabled: true,
+        mode: "create",
         domain: "example.com",
         fromEmail: "hello@example.com",
         fromName: "Bootstrap",
@@ -1207,8 +1213,10 @@ describe("Brevo domain onboarding", () => {
     const dir = mkdtempSync(join(tmpdir(), "bootstrap-brevo-cf-"))
     await adapter.injectCode(dir, secrets, {
       enabled: true,
+      mode: "create",
       domain: "example.com",
       fromName: "Bootstrap",
+      applyDnsViaCloudflare: true,
     })
     expect(readFileSync(join(dir, "lib/brevo-dns.md"), "utf8")).toContain("Cloudflare API")
   })
@@ -1292,10 +1300,12 @@ describe("Brevo domain onboarding", () => {
     const secrets = await adapter.provision(
       {
         enabled: true,
+        mode: "create",
         domain: "example.com",
         fromEmail: "hello@example.com",
         fromName: "Example",
         attemptAuthenticate: false,
+        applyDnsViaCloudflare: true,
         brandedSubdomain: "",
       },
       "xkeysib-test",
@@ -1387,6 +1397,7 @@ describe("Brevo domain onboarding", () => {
     const secrets = await adapter.provision(
       {
         enabled: true,
+        mode: "create",
         domain: "example.com",
         fromName: "Bootstrap",
         cloudflareApiToken: "cf-test-token",
@@ -1601,6 +1612,7 @@ module.exports = nextConfig
         monitorUrl: "https://example.com/health",
         monitorName: "Production health",
         checkFrequency: 180,
+        dataRegion: "germany",
       },
     )
 
@@ -2063,6 +2075,7 @@ describe("runner persistence and full pipeline", () => {
         services: {
           sentry: {
             enabled: true,
+            mode: "create",
             orgSlug: "acme",
             projectName: "web",
             platform: "javascript-nextjs",
@@ -2073,6 +2086,9 @@ describe("runner persistence and full pipeline", () => {
           dryRun: false,
           skipValidation: false,
           walkthrough: false,
+          injectTestHarness: false,
+          upgradeNext: false,
+          allowUnsupportedNext: false,
         },
       },
       false,
@@ -2112,6 +2128,7 @@ describe("runner persistence and full pipeline", () => {
       services: {
         sentry: {
           enabled: true,
+          mode: "create" as const,
           orgSlug: "acme",
           projectName: "web-v2",
           platform: "javascript-nextjs" as const,
@@ -2122,6 +2139,9 @@ describe("runner persistence and full pipeline", () => {
         dryRun: false,
         skipValidation: false,
         walkthrough: true,
+        injectTestHarness: false,
+        upgradeNext: false,
+        allowUnsupportedNext: false,
       },
     }
     const existing = {
@@ -2129,6 +2149,7 @@ describe("runner persistence and full pipeline", () => {
       services: {
         sentry: {
           enabled: true,
+          mode: "create" as const,
           orgSlug: "acme",
           teamSlug: "platform",
           projectName: "web",
@@ -2136,6 +2157,7 @@ describe("runner persistence and full pipeline", () => {
         },
         posthog: {
           enabled: true,
+          mode: "create" as const,
           projectName: "web",
           host: "https://us.i.posthog.com",
         },
@@ -2145,6 +2167,9 @@ describe("runner persistence and full pipeline", () => {
         dryRun: true,
         skipValidation: true,
         walkthrough: false,
+        injectTestHarness: false,
+        upgradeNext: false,
+        allowUnsupportedNext: false,
       },
     }
 
@@ -2180,6 +2205,7 @@ describe("runner persistence and full pipeline", () => {
         services: {
           posthog: {
             enabled: true,
+            mode: "create",
             projectName: "web",
             host: "https://us.i.posthog.com",
           },
@@ -2189,6 +2215,9 @@ describe("runner persistence and full pipeline", () => {
           dryRun: false,
           skipValidation: false,
           walkthrough: false,
+          injectTestHarness: false,
+          upgradeNext: false,
+          allowUnsupportedNext: false,
         },
       },
       true,
@@ -2200,6 +2229,7 @@ describe("runner persistence and full pipeline", () => {
         services: {
           sentry: {
             enabled: true,
+            mode: "create",
             orgSlug: "acme",
             projectName: "web",
             platform: "javascript-nextjs",
@@ -2210,6 +2240,9 @@ describe("runner persistence and full pipeline", () => {
           dryRun: false,
           skipValidation: false,
           walkthrough: false,
+          injectTestHarness: false,
+          upgradeNext: false,
+          allowUnsupportedNext: false,
         },
       },
       true,
@@ -2277,6 +2310,7 @@ describe("runner persistence and full pipeline", () => {
       services: {
         sentry: {
           enabled: true,
+          mode: "create",
           orgSlug: "acme",
           projectName: "web",
           platform: "javascript-nextjs",
@@ -2288,6 +2322,8 @@ describe("runner persistence and full pipeline", () => {
         skipValidation: false,
         walkthrough: true,
         injectTestHarness: true,
+        upgradeNext: false,
+        allowUnsupportedNext: false,
         packageManager: "npm",
       },
     })
@@ -2320,12 +2356,14 @@ describe("runner persistence and full pipeline", () => {
       services: {
         sentry: {
           enabled: true,
+          mode: "create",
           orgSlug: "acme",
           projectName: "web",
           platform: "javascript-nextjs",
         },
         posthog: {
           enabled: true,
+          mode: "create",
           projectName: "web",
           host: "https://us.i.posthog.com",
         },
@@ -2338,6 +2376,9 @@ describe("runner persistence and full pipeline", () => {
         dryRun: false,
         skipValidation: true,
         walkthrough: false,
+        injectTestHarness: false,
+        upgradeNext: false,
+        allowUnsupportedNext: false,
         packageManager: "npm",
       },
     })

@@ -360,6 +360,7 @@ describe("next upgrade policy", () => {
       services: {
         sentry: {
           enabled: true,
+          mode: "create",
           orgSlug: "acme",
           projectName: "web",
           platform: "javascript-nextjs",
@@ -395,6 +396,7 @@ describe("next upgrade policy", () => {
       services: {
         sentry: {
           enabled: true,
+          mode: "create",
           orgSlug: "acme",
           projectName: "web",
           platform: "javascript-nextjs",
