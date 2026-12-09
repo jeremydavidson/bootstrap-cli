@@ -1,6 +1,6 @@
 {
   "name": "@crossingcontour/bootstrap-cli",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Provision, configure, and validate developer service integrations in Next.js applications",
   "type": "module",
   "bin": {
