@@ -1,0 +1,22 @@
+---
+title: Mutate an existing application
+description: Why Bootstrap CLI writes into an existing Next.js project.
+---
+
+# Context
+
+Teams already have routing, package-manager choices, environment conventions, and
+deployment configuration. Generating a parallel application would hide integration
+bugs and make adoption expensive.
+
+# Decision
+
+Bootstrap CLI discovers the existing Next.js app, selects its actual app or pages
+layout, installs dependencies with the nearest package manager, and writes small
+reviewable files into that project. It does not own the application's build system.
+
+# Consequences
+
+The CLI must handle monorepos, `src/` layouts, config variants, and existing
+instrumentation carefully. It remains intentionally Next.js-first until another
+framework has a complete detection and injection contract.

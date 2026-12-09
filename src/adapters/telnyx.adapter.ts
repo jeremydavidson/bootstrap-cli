@@ -1,9 +1,11 @@
 import { z } from "zod"
 
 import type {
+  TelnyxServiceConfig,
   ValidationResult,
   WalkthroughData,
 } from "../config/schema.js"
+import { TelnyxServiceConfigSchema } from "../config/schema.js"
 import { writeBoilerplate } from "../engine/ast.js"
 import { upsertEnvVars } from "../engine/env.js"
 import { fetchJson } from "../engine/http.js"
@@ -13,18 +15,9 @@ import type { ServiceAdapter } from "./base.js"
 const E164_RE = /^\+[1-9]\d{7,14}$/
 const TELNYX_API = "https://api.telnyx.com/v2"
 
-export const TelnyxAdapterConfigSchema = z.object({
-  enabled: z.boolean().default(true),
-  mode: z.enum(["create", "existing"]).default("existing"),
-  phoneNumber: z.string().regex(E164_RE, "Use E.164 format like +15551234567").optional(),
-  areaCode: z.string().regex(/^\d{3}$/).optional(),
-  countryCode: z.string().length(2).default("US"),
-  messagingProfileName: z.string().min(1).default("bootstrap-cli"),
-  messagingProfileId: z.string().min(1).optional(),
-  testPhone: z.string().regex(E164_RE, "Use E.164 format like +15551234567").optional(),
-})
+export const TelnyxAdapterConfigSchema = TelnyxServiceConfigSchema
 
-export type TelnyxAdapterConfig = z.infer<typeof TelnyxAdapterConfigSchema>
+export type TelnyxAdapterConfig = TelnyxServiceConfig
 
 export interface TelnyxSecrets {
   apiKey: string

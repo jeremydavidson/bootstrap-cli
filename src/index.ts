@@ -58,6 +58,7 @@ const TOKEN_HINTS: Partial<Record<ServiceId, string>> = {
   turso: "Turso API token",
   grafana: "Grafana.com Cloud API token (stacks:read, accesspolicies:write)",
   newrelic: "User API key to create an ingest key, or an ingest license key in existing mode",
+  otlp: "Optional bearer token; custom headers can be supplied in config",
 }
 
 async function promptInteractiveConfig(

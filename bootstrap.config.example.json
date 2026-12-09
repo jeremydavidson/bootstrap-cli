@@ -60,6 +60,41 @@
       "databaseName": "my-app-db",
       "group": "default",
       "location": "aws-us-east-1"
+    },
+    "grafana": {
+      "enabled": false,
+      "mode": "existing",
+      "orgSlug": "acme",
+      "stackSlug": "web",
+      "serviceName": "web",
+      "serviceNamespace": "web",
+      "deploymentEnvironment": "development",
+      "exportLogs": true,
+      "exportMetrics": true,
+      "captureConsoleLogs": true
+    },
+    "newrelic": {
+      "enabled": false,
+      "mode": "existing",
+      "accountId": 1234567,
+      "region": "us",
+      "serviceName": "web",
+      "serviceNamespace": "web",
+      "deploymentEnvironment": "development",
+      "exportLogs": true,
+      "exportMetrics": true,
+      "captureConsoleLogs": true
+    },
+    "otlp": {
+      "enabled": false,
+      "endpoint": "https://collector.example.com",
+      "headers": {},
+      "serviceName": "web",
+      "serviceNamespace": "web",
+      "deploymentEnvironment": "development",
+      "exportLogs": true,
+      "exportMetrics": true,
+      "captureConsoleLogs": true
     }
   },
   "tokens": {
@@ -70,11 +105,15 @@
     "twilio": "REPLACE_ME",
     "telnyx": "REPLACE_ME",
     "betterstack": "REPLACE_ME",
-    "turso": "REPLACE_ME"
+    "turso": "REPLACE_ME",
+    "grafana": "REPLACE_ME",
+    "newrelic": "REPLACE_ME",
+    "otlp": "REPLACE_ME"
   },
   "options": {
     "dryRun": true,
     "skipValidation": false,
-    "walkthrough": false
+    "walkthrough": false,
+    "injectTestHarness": false
   }
 }

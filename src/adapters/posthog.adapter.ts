@@ -1,9 +1,11 @@
 import { z } from "zod"
 
 import type {
+  PostHogServiceConfig,
   ValidationResult,
   WalkthroughData,
 } from "../config/schema.js"
+import { PostHogServiceConfigSchema } from "../config/schema.js"
 import {
   createProject,
   ensureNamedImport,
@@ -15,15 +17,9 @@ import { fetchJson, HttpError } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
-export const PostHogAdapterConfigSchema = z.object({
-  enabled: z.boolean().default(true),
-  mode: z.enum(["create", "existing"]).default("create"),
-  projectName: z.string().min(1),
-  existingProjectId: z.union([z.string(), z.number()]).optional(),
-  host: z.string().url().default("https://us.i.posthog.com"),
-})
+export const PostHogAdapterConfigSchema = PostHogServiceConfigSchema
 
-export type PostHogAdapterConfig = z.infer<typeof PostHogAdapterConfigSchema>
+export type PostHogAdapterConfig = PostHogServiceConfig
 
 export interface PostHogSecrets {
   apiKey: string

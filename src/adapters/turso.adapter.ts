@@ -1,24 +1,20 @@
 import { z } from "zod"
 
 import type {
+  TursoServiceConfig,
   ValidationResult,
   WalkthroughData,
 } from "../config/schema.js"
+import { TursoServiceConfigSchema } from "../config/schema.js"
 import { writeBoilerplate } from "../engine/ast.js"
 import { upsertEnvVars } from "../engine/env.js"
 import { fetchJson } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
-export const TursoAdapterConfigSchema = z.object({
-  enabled: z.boolean().default(true),
-  orgSlug: z.string().min(1),
-  databaseName: z.string().min(1).regex(/^[a-z0-9-]+$/),
-  group: z.string().min(1).default("default"),
-  location: z.string().min(1).default("aws-us-east-1"),
-})
+export const TursoAdapterConfigSchema = TursoServiceConfigSchema
 
-export type TursoAdapterConfig = z.infer<typeof TursoAdapterConfigSchema>
+export type TursoAdapterConfig = TursoServiceConfig
 
 export interface TursoSecrets {
   databaseName: string

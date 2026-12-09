@@ -7,9 +7,11 @@ import {
 import { z } from "zod"
 
 import type {
+  BetterStackServiceConfig,
   ValidationResult,
   WalkthroughData,
 } from "../config/schema.js"
+import { BetterStackServiceConfigSchema } from "../config/schema.js"
 import {
   createProject,
   ensureNamedImport,
@@ -75,19 +77,9 @@ export function parseAvailableBetterStackRegions(message: string): string[] {
     .filter((name): name is string => Boolean(name))
 }
 
-export const BetterStackAdapterConfigSchema = z.object({
-  enabled: z.boolean().default(true),
-  monitorUrl: z.string().url(),
-  monitorName: z.string().min(1),
-  checkFrequency: z.number().int().positive().default(180),
-  appName: z.string().min(1).optional(),
-  teamName: z.string().min(1).optional(),
-  dataRegion: z.enum(["us_west", "germany", "singapore"]).default("germany"),
-})
+export const BetterStackAdapterConfigSchema = BetterStackServiceConfigSchema
 
-export type BetterStackAdapterConfig = z.infer<
-  typeof BetterStackAdapterConfigSchema
->
+export type BetterStackAdapterConfig = BetterStackServiceConfig
 
 export interface BetterStackSecrets {
   monitorId: string

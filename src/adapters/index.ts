@@ -4,6 +4,7 @@ import { betterstackAdapter } from "./betterstack.adapter.js"
 import { brevoAdapter } from "./brevo.adapter.js"
 import { grafanaAdapter } from "./grafana.adapter.js"
 import { newrelicAdapter } from "./newrelic.adapter.js"
+import { otlpAdapter } from "./otlp.adapter.js"
 import { posthogAdapter } from "./posthog.adapter.js"
 import { resendAdapter } from "./resend.adapter.js"
 import { sentryAdapter } from "./sentry.adapter.js"
@@ -22,6 +23,7 @@ const ADAPTERS = {
   turso: tursoAdapter,
   grafana: grafanaAdapter,
   newrelic: newrelicAdapter,
+  otlp: otlpAdapter,
 } as const satisfies Record<ServiceId, AnyServiceAdapter>
 
 export type AdapterRegistry = typeof ADAPTERS

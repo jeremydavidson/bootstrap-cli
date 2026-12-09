@@ -1,0 +1,15 @@
+---
+title: Sentry
+description: Error tracking for Next.js applications.
+---
+
+Sentry can create or reuse a project, retrieve its DSN, install `@sentry/nextjs`,
+and write client, server, and edge configuration files.
+
+The adapter writes `SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_DSN`, `SENTRY_ORG`, and
+`SENTRY_PROJECT`. US organizations must use the regional Sentry API host discovered
+from the organization token. The token needs project read access, plus project write
+access when creating a project.
+
+Validation sends a synthetic event and reports the API response. Keep Sentry as the
+single browser error SDK when another browser monitoring script is enabled.

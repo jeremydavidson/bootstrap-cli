@@ -1,9 +1,11 @@
 import { z } from "zod"
 
 import type {
+  SentryServiceConfig,
   ValidationResult,
   WalkthroughData,
 } from "../config/schema.js"
+import { SentryServiceConfigSchema } from "../config/schema.js"
 import {
   createProject,
   findEntrypoint,
@@ -14,17 +16,9 @@ import { fetchJson, HttpError } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
-export const SentryAdapterConfigSchema = z.object({
-  enabled: z.boolean().default(true),
-  mode: z.enum(["create", "existing"]).default("create"),
-  orgSlug: z.string().min(1),
-  teamSlug: z.string().min(1).optional(),
-  projectName: z.string().min(1),
-  projectSlug: z.string().min(1).optional(),
-  platform: z.enum(["javascript-nextjs", "javascript", "node"]).default("javascript-nextjs"),
-})
+export const SentryAdapterConfigSchema = SentryServiceConfigSchema
 
-export type SentryAdapterConfig = z.infer<typeof SentryAdapterConfigSchema>
+export type SentryAdapterConfig = SentryServiceConfig
 
 export interface SentrySecrets {
   dsn: string

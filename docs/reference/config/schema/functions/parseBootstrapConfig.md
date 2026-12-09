@@ -8,7 +8,7 @@
 
 > **parseBootstrapConfig**(`input`): `object`
 
-Defined in: config/schema.ts:209
+Defined in: [config/schema.ts:228](https://github.com/jeremydavidson/bootstrap-cli/blob/ef8205a1d16e51232cedb8f0243e95aa80055908/src/config/schema.ts#L228)
 
 ## Parameters
 
@@ -368,6 +368,46 @@ Defined in: config/schema.ts:209
 
 > **region**: `"us"` \| `"eu"` \| `"jp"`
 
+#### services.otlp?
+
+> `optional` **otlp?**: `object`
+
+#### services.otlp.serviceName
+
+> **serviceName**: `string`
+
+#### services.otlp.serviceNamespace?
+
+> `optional` **serviceNamespace?**: `string`
+
+#### services.otlp.deploymentEnvironment
+
+> **deploymentEnvironment**: `"development"` \| `"preview"` \| `"production"`
+
+#### services.otlp.exportLogs
+
+> **exportLogs**: `boolean`
+
+#### services.otlp.exportMetrics
+
+> **exportMetrics**: `boolean`
+
+#### services.otlp.captureConsoleLogs
+
+> **captureConsoleLogs**: `boolean`
+
+#### services.otlp.enabled
+
+> **enabled**: `boolean`
+
+#### services.otlp.endpoint
+
+> **endpoint**: `string`
+
+#### services.otlp.headers
+
+> **headers**: `Record`\<`string`, `string`\>
+
 ### tokens?
 
 > `optional` **tokens?**: `object`
@@ -411,6 +451,10 @@ Defined in: config/schema.ts:209
 #### tokens.newrelic?
 
 > `optional` **newrelic?**: `string`
+
+#### tokens.otlp?
+
+> `optional` **otlp?**: `string`
 
 ### options
 

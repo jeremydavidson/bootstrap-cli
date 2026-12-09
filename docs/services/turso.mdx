@@ -1,0 +1,12 @@
+---
+title: Turso
+description: Provision a libSQL database for a Next.js application.
+---
+
+Turso can create a database, mint an authentication token, install
+`@libsql/client`, and write a server client. It writes `TURSO_DATABASE_URL` and
+`TURSO_AUTH_TOKEN`.
+
+The database name must contain lowercase letters, numbers, and hyphens. Database
+location and group are explicit configuration so repeatable runs do not silently
+move data between regions.

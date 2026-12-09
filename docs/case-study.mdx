@@ -1,0 +1,25 @@
+---
+title: Case study: making service setup repeatable
+description: The engineering decisions behind Bootstrap CLI.
+---
+
+Service onboarding is deceptively repetitive. A developer creates resources in
+multiple dashboards, copies credentials into an application, adapts snippets to a
+monorepo, and hopes the first real request reaches the intended region.
+
+Bootstrap CLI turns that workflow into a staged runner:
+
+1. Discover the application and its package manager.
+2. Provision or reuse vendor resources through an adapter.
+3. Install only the dependencies required by the selected services.
+4. Inject environment variables and application code.
+5. Send synthetic validation requests and report failures by stage.
+
+The hard parts are the boundaries. Sentry has regional API hosts. Brevo combines
+domain verification with DNS and IP allowlists. Grafana and New Relic share
+OpenTelemetry plumbing but use different credentials and endpoints. Next.js
+monorepos change which instrumentation and layout files are actually loaded.
+
+The design keeps those vendor-specific decisions inside adapters while the runner
+owns ordering, failure isolation, and reporting. The generic OTLP adapter extends
+the same model to compatible collectors without multiplying vendor modules.

@@ -1,0 +1,23 @@
+---
+title: Validate integrations with proof, not configuration
+description: Why adapters send synthetic proofs and can generate a platform lab.
+---
+
+# Context
+
+Writing an environment variable or SDK import does not prove that a service can
+receive telemetry. Credentials, regional endpoints, DNS, and provider-side
+allowlists can all fail after code generation.
+
+# Decision
+
+Every adapter exposes a validation step. The runner reports each service and stage
+independently. When requested, the generated `/platform-lab` pages exercise the
+configured integrations with browser-visible proof while keeping the harness
+dependency-free.
+
+# Consequences
+
+Runs take a little longer and may send synthetic events. Dry-run and
+`--skip-validation` make that choice explicit. The result is a more useful failure
+report than a successful file mutation alone.

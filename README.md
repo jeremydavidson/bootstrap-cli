@@ -220,9 +220,10 @@ yarn build
 
 - Next.js 15 and 16 are the supported framework versions.
 - The CLI mutates an existing application; it is not a general-purpose app generator.
+- Generic OTLP/HTTP supports compatible collectors and vendors through custom headers.
 - Vendor APIs, account permissions, regional availability, and DNS propagation can
   affect provisioning.
 - Authentication providers are not currently included.
 
-See the [Mintlify documentation](https://jeremydavidson.github.io/bootstrap-cli/)
+See the [Mintlify documentation](https://bootstrap-cli.mintlify.app/)
 for the architecture, security model, and provider-specific details.

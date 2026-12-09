@@ -1,9 +1,11 @@
 import { z } from "zod"
 
 import type {
+  TwilioServiceConfig,
   ValidationResult,
   WalkthroughData,
 } from "../config/schema.js"
+import { TwilioServiceConfigSchema } from "../config/schema.js"
 import { writeBoilerplate } from "../engine/ast.js"
 import { upsertEnvVars } from "../engine/env.js"
 import { fetchJson, HttpError } from "../engine/http.js"
@@ -13,18 +15,9 @@ import type { ServiceAdapter } from "./base.js"
 const E164_RE = /^\+[1-9]\d{7,14}$/
 const ACCOUNT_SID_RE = /^AC[0-9a-fA-F]{32}$/
 
-export const TwilioAdapterConfigSchema = z.object({
-  enabled: z.boolean().default(true),
-  mode: z.enum(["create", "existing"]).default("existing"),
-  accountSid: z.string().min(1).regex(ACCOUNT_SID_RE, "Twilio Account SID looks like ACxxxxxxxx"),
-  phoneNumber: z.string().regex(E164_RE, "Use E.164 format like +15551234567").optional(),
-  areaCode: z.string().regex(/^\d{3}$/).optional(),
-  countryCode: z.string().length(2).default("US"),
-  friendlyName: z.string().min(1).default("bootstrap-cli"),
-  testPhone: z.string().regex(E164_RE, "Use E.164 format like +15551234567").optional(),
-})
+export const TwilioAdapterConfigSchema = TwilioServiceConfigSchema
 
-export type TwilioAdapterConfig = z.infer<typeof TwilioAdapterConfigSchema>
+export type TwilioAdapterConfig = TwilioServiceConfig
 
 export interface TwilioSecrets {
   accountSid: string

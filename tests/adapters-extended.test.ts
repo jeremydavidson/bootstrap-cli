@@ -38,6 +38,7 @@ import { extractBrevoDnsRecords } from "../src/adapters/brevo.adapter.js"
 import { GrafanaAdapter } from "../src/adapters/grafana.adapter.js"
 import { listAdapters } from "../src/adapters/index.js"
 import { NewRelicAdapter } from "../src/adapters/newrelic.adapter.js"
+import { otlpAdapter } from "../src/adapters/otlp.adapter.js"
 import { PostHogAdapter } from "../src/adapters/posthog.adapter.js"
 import { ResendAdapter } from "../src/adapters/resend.adapter.js"
 import { SentryAdapter } from "../src/adapters/sentry.adapter.js"
@@ -78,6 +79,7 @@ describe("adapter registry", () => {
       "brevo",
       "grafana",
       "newrelic",
+      "otlp",
       "posthog",
       "resend",
       "sentry",
@@ -85,6 +87,58 @@ describe("adapter registry", () => {
       "turso",
       "twilio",
     ])
+  })
+})
+
+describe("generic OTLP adapter", () => {
+  it("builds bearer headers and exposes the configured endpoint", async () => {
+    const config = {
+      enabled: true,
+      endpoint: "https://collector.example.com",
+      headers: {},
+      serviceName: "web",
+      deploymentEnvironment: "development" as const,
+      exportLogs: true,
+      exportMetrics: true,
+      captureConsoleLogs: true,
+    }
+    const secrets = await otlpAdapter.provision(config, "token")
+    const walkthrough = await otlpAdapter.getWalkthroughData(secrets, config)
+
+    expect(secrets.headers).toBe("Authorization=Bearer%20token")
+    expect(walkthrough.dashboardUrl).toBe("https://collector.example.com/v1/traces")
+  })
+
+  it("injects shared OpenTelemetry configuration and validates signals", async () => {
+    const targetDir = mkdtempSync(join(tmpdir(), "bootstrap-otlp-"))
+    const config = {
+      enabled: true,
+      endpoint: "https://collector.example.com",
+      headers: { "x-api-key": "configured" },
+      serviceName: "web",
+      serviceNamespace: "example",
+      deploymentEnvironment: "preview" as const,
+      exportLogs: true,
+      exportMetrics: true,
+      captureConsoleLogs: false,
+    }
+    const secrets = await otlpAdapter.provision(config, "")
+    await otlpAdapter.injectCode(targetDir, secrets, config)
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      text: async () => "",
+    }) as unknown as typeof fetch
+
+    const result = await otlpAdapter.validate(secrets, config)
+    const env = readFileSync(join(targetDir, ".env.local"), "utf8")
+
+    expect(result.success).toBe(true)
+    expect(env).toContain("OTEL_EXPORTER_OTLP_ENDPOINT=https://collector.example.com")
+    expect(env).toContain("OTEL_CAPTURE_CONSOLE=false")
+    expect(readFileSync(join(targetDir, "lib", "otel.ts"), "utf8")).toContain(
+      "registerOTel",
+    )
   })
 })
 

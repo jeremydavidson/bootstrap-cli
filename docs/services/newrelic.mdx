@@ -1,0 +1,12 @@
+---
+title: New Relic
+description: OpenTelemetry export to New Relic.
+---
+
+New Relic uses the shared OpenTelemetry module for traces, logs, and metrics. In
+existing mode, provide an ingest license key. In create mode, provide a User API
+key so the adapter can mint an ingest key through NerdGraph.
+
+The OTLP header is `api-key=<license key>`. This path populates New Relic's
+OpenTelemetry service and is intentionally separate from the classic Node APM
+agent and Browser agent.

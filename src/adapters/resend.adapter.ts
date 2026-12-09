@@ -1,23 +1,20 @@
 import { z } from "zod"
 
 import type {
+  ResendServiceConfig,
   ValidationResult,
   WalkthroughData,
 } from "../config/schema.js"
+import { ResendServiceConfigSchema } from "../config/schema.js"
 import { writeBoilerplate } from "../engine/ast.js"
 import { upsertEnvVars } from "../engine/env.js"
 import { fetchJson } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
-export const ResendAdapterConfigSchema = z.object({
-  enabled: z.boolean().default(true),
-  domain: z.string().min(1),
-  apiKeyName: z.string().min(1).default("bootstrap-cli"),
-  testEmail: z.string().email().optional(),
-})
+export const ResendAdapterConfigSchema = ResendServiceConfigSchema
 
-export type ResendAdapterConfig = z.infer<typeof ResendAdapterConfigSchema>
+export type ResendAdapterConfig = ResendServiceConfig
 
 export interface ResendSecrets {
   apiKey: string

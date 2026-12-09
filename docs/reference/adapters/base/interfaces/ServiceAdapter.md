@@ -6,7 +6,7 @@
 
 # Interface: ServiceAdapter\<TConfig, TSecrets\>
 
-Defined in: adapters/base.ts:13
+Defined in: [adapters/base.ts:13](https://github.com/jeremydavidson/bootstrap-cli/blob/ef8205a1d16e51232cedb8f0243e95aa80055908/src/adapters/base.ts#L13)
 
 Shared contract every third-party integration adapter must implement.
 
@@ -26,7 +26,7 @@ Shared contract every third-party integration adapter must implement.
 
 > `readonly` **id**: `string`
 
-Defined in: adapters/base.ts:14
+Defined in: [adapters/base.ts:14](https://github.com/jeremydavidson/bootstrap-cli/blob/ef8205a1d16e51232cedb8f0243e95aa80055908/src/adapters/base.ts#L14)
 
 ***
 
@@ -34,7 +34,7 @@ Defined in: adapters/base.ts:14
 
 > `readonly` **name**: `string`
 
-Defined in: adapters/base.ts:15
+Defined in: [adapters/base.ts:15](https://github.com/jeremydavidson/bootstrap-cli/blob/ef8205a1d16e51232cedb8f0243e95aa80055908/src/adapters/base.ts#L15)
 
 ***
 
@@ -42,7 +42,7 @@ Defined in: adapters/base.ts:15
 
 > `readonly` **category**: `"observability"` \| `"email"` \| `"sms"` \| `"analytics"` \| `"database"` \| `"uptime"`
 
-Defined in: adapters/base.ts:16
+Defined in: [adapters/base.ts:16](https://github.com/jeremydavidson/bootstrap-cli/blob/ef8205a1d16e51232cedb8f0243e95aa80055908/src/adapters/base.ts#L16)
 
 ***
 
@@ -50,7 +50,7 @@ Defined in: adapters/base.ts:16
 
 > `readonly` **packages**: `string`[]
 
-Defined in: adapters/base.ts:17
+Defined in: [adapters/base.ts:17](https://github.com/jeremydavidson/bootstrap-cli/blob/ef8205a1d16e51232cedb8f0243e95aa80055908/src/adapters/base.ts#L17)
 
 ***
 
@@ -58,7 +58,7 @@ Defined in: adapters/base.ts:17
 
 > `readonly` `optional` **promptTokenBeforeOptions?**: `boolean`
 
-Defined in: adapters/base.ts:23
+Defined in: [adapters/base.ts:23](https://github.com/jeremydavidson/bootstrap-cli/blob/ef8205a1d16e51232cedb8f0243e95aa80055908/src/adapters/base.ts#L23)
 
 When true, the CLI asks for the master token before promptOptions so the
 adapter can verify existing vendor resources during interactive setup.
@@ -69,7 +69,7 @@ adapter can verify existing vendor resources during interactive setup.
 
 > **promptOptions**(`context?`): `Promise`\<`TConfig`\>
 
-Defined in: adapters/base.ts:28
+Defined in: [adapters/base.ts:28](https://github.com/jeremydavidson/bootstrap-cli/blob/ef8205a1d16e51232cedb8f0243e95aa80055908/src/adapters/base.ts#L28)
 
 Prompt for service-specific parameters during interactive mode.
 
@@ -89,7 +89,7 @@ Prompt for service-specific parameters during interactive mode.
 
 > **provision**(`config`, `masterToken`): `Promise`\<`TSecrets`\>
 
-Defined in: adapters/base.ts:33
+Defined in: [adapters/base.ts:33](https://github.com/jeremydavidson/bootstrap-cli/blob/ef8205a1d16e51232cedb8f0243e95aa80055908/src/adapters/base.ts#L33)
 
 Provision resources via vendor REST API.
 
@@ -113,7 +113,7 @@ Provision resources via vendor REST API.
 
 > **injectCode**(`targetDir`, `secrets`, `config`): `Promise`\<`void`\>
 
-Defined in: adapters/base.ts:38
+Defined in: [adapters/base.ts:38](https://github.com/jeremydavidson/bootstrap-cli/blob/ef8205a1d16e51232cedb8f0243e95aa80055908/src/adapters/base.ts#L38)
 
 Install dependencies, create config files, update AST/providers, write .env.
 
@@ -141,7 +141,7 @@ Install dependencies, create config files, update AST/providers, write .env.
 
 > **validate**(`secrets`, `config`): `Promise`\<\{ `success`: `boolean`; `details`: `string`; \}\>
 
-Defined in: adapters/base.ts:43
+Defined in: [adapters/base.ts:43](https://github.com/jeremydavidson/bootstrap-cli/blob/ef8205a1d16e51232cedb8f0243e95aa80055908/src/adapters/base.ts#L43)
 
 Send synthetic events and verify receipt via vendor API.
 
@@ -165,7 +165,7 @@ Send synthetic events and verify receipt via vendor API.
 
 > **getWalkthroughData**(`secrets`, `config`): `Promise`\<\{ `resourceName`: `string`; `dashboardUrl`: `string`; `liveStatus`: `Record`\<`string`, `unknown`\>; \}\>
 
-Defined in: adapters/base.ts:48
+Defined in: [adapters/base.ts:48](https://github.com/jeremydavidson/bootstrap-cli/blob/ef8205a1d16e51232cedb8f0243e95aa80055908/src/adapters/base.ts#L48)
 
 Fetch live resource status/metrics for the post-implementation walkthrough.
 

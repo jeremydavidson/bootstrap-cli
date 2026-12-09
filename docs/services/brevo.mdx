@@ -1,0 +1,12 @@
+---
+title: Brevo
+description: Transactional email with domain and DNS onboarding.
+---
+
+Brevo supports existing or new domains, sender configuration, API wiring, and
+optional Cloudflare DNS updates. It writes the sender configuration and Brevo
+environment variables.
+
+Brevo may reject API requests from an unrecognized IP. The CLI points to Brevo's
+Authorised IPs page and retries after the allowlist is updated. Cloudflare DNS
+automation requires a token with Zone read and DNS edit permissions.

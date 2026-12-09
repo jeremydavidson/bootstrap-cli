@@ -8,4 +8,4 @@
 
 > **WalkthroughData** = `z.infer`\<*typeof* [`WalkthroughDataSchema`](../variables/WalkthroughDataSchema.md)\>
 
-Defined in: config/schema.ts:207
+Defined in: [config/schema.ts:226](https://github.com/jeremydavidson/bootstrap-cli/blob/ef8205a1d16e51232cedb8f0243e95aa80055908/src/config/schema.ts#L226)

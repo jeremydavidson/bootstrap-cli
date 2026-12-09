@@ -16,11 +16,33 @@
       },
       {
         "group": "Understand",
-        "pages": ["architecture", "security", "troubleshooting"]
+        "pages": ["architecture", "security", "troubleshooting", "case-study"]
+      },
+      {
+        "group": "Services",
+        "pages": [
+          "services",
+          "services/sentry",
+          "services/posthog",
+          "services/betterstack",
+          "services/grafana",
+          "services/newrelic",
+          "services/otlp",
+          "services/resend",
+          "services/brevo",
+          "services/twilio",
+          "services/telnyx",
+          "services/turso"
+        ]
       },
       {
         "group": "Decisions",
-        "pages": ["adr/adapter-contract", "adr/next-first"]
+        "pages": [
+          "adr/adapter-contract",
+          "adr/next-first",
+          "adr/proof-over-hope",
+          "adr/mutate-existing-app"
+        ]
       },
       {
         "group": "API reference",

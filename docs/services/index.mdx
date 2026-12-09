@@ -1,0 +1,28 @@
+---
+title: Services
+description: What Bootstrap CLI provisions and writes for each integration.
+---
+
+Bootstrap CLI uses one adapter contract for every service. Each adapter can prompt
+for configuration, provision vendor resources, install dependencies, write application
+code, validate a synthetic request, and expose walkthrough data.
+
+## Observability and analytics
+
+- [Sentry](./sentry)
+- [PostHog](./posthog)
+- [Better Stack](./betterstack)
+- [Grafana Cloud](./grafana)
+- [New Relic](./newrelic)
+- [Generic OTLP/HTTP](./otlp)
+
+## Communications and data
+
+- [Resend](./resend)
+- [Brevo](./brevo)
+- [Twilio](./twilio)
+- [Telnyx](./telnyx)
+- [Turso](./turso)
+
+All service tokens are masked in logs. Prefer `.env.bootstrap` or your deployment
+secret manager over committing tokens to `bootstrap.config.json`.

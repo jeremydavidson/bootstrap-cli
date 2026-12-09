@@ -1,0 +1,12 @@
+---
+title: Grafana Cloud
+description: OpenTelemetry traces, logs, and metrics for Next.js.
+---
+
+Grafana Cloud can reuse or create a stack, mint an OTLP write token, install the
+OpenTelemetry packages, and generate a shared `lib/otel.ts` module.
+
+The generated app exports OTLP/HTTP signals and writes `GRAFANA_OTLP_ENDPOINT`,
+`GRAFANA_OTLP_HEADERS`, and standard `OTEL_*` variables. The Cloud API token needs
+`stacks:read` and `accesspolicies:write`. Browser RUM is not injected; use Grafana
+Faro separately when browser telemetry is required.

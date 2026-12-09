@@ -1,9 +1,11 @@
 import { z } from "zod"
 
 import type {
+  BrevoServiceConfig,
   ValidationResult,
   WalkthroughData,
 } from "../config/schema.js"
+import { BrevoServiceConfigSchema } from "../config/schema.js"
 import { writeBoilerplate } from "../engine/ast.js"
 import {
   openBrowser,
@@ -19,24 +21,9 @@ export const BREVO_AUTHORIZED_IPS_URL = "https://app.brevo.com/security/authoris
 
 const BREVO_UNRECOGNIZED_IP_RE = /unrecogni[sz]ed\s+IP\s+address(?:\s+(\d{1,3}(?:\.\d{1,3}){3}))?/i
 
-export const BrevoAdapterConfigSchema = z.object({
-  enabled: z.boolean().default(true),
-  mode: z.enum(["create", "existing"]).default("create"),
-  domain: z.string().min(1),
-  fromEmail: z.string().email().optional(),
-  fromName: z.string().min(1).default("Bootstrap"),
-  testEmail: z.string().email().optional(),
-  /**
-   * When true, authenticate immediately if the silent DNS check was skipped.
-   * The CLI always tries authenticate once to detect existing DNS and will not prompt again.
-   */
-  attemptAuthenticate: z.boolean().optional(),
-  applyDnsViaCloudflare: z.boolean().default(true),
-  cloudflareApiToken: z.string().min(1).optional(),
-  brandedSubdomain: z.string().optional(),
-})
+export const BrevoAdapterConfigSchema = BrevoServiceConfigSchema
 
-export type BrevoAdapterConfig = z.infer<typeof BrevoAdapterConfigSchema>
+export type BrevoAdapterConfig = BrevoServiceConfig
 
 export interface BrevoDnsRecord {
   type: string

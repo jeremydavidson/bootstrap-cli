@@ -22,6 +22,7 @@ export const ServiceIdSchema = z.enum([
   "turso",
   "grafana",
   "newrelic",
+  "otlp",
 ])
 
 export type ServiceId = z.infer<typeof ServiceIdSchema>
@@ -40,6 +41,7 @@ export const SentryServiceConfigSchema = z.object({
   projectSlug: z.string().min(1).optional(),
   platform: z.enum(["javascript-nextjs", "javascript", "node"]).default("javascript-nextjs"),
 })
+export type SentryServiceConfig = z.infer<typeof SentryServiceConfigSchema>
 
 export const PostHogServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
@@ -48,6 +50,7 @@ export const PostHogServiceConfigSchema = z.object({
   existingProjectId: z.union([z.string(), z.number()]).optional(),
   host: z.string().url().default("https://us.i.posthog.com"),
 })
+export type PostHogServiceConfig = z.infer<typeof PostHogServiceConfigSchema>
 
 export const ResendServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
@@ -55,6 +58,7 @@ export const ResendServiceConfigSchema = z.object({
   apiKeyName: z.string().min(1).default("bootstrap-cli"),
   testEmail: z.string().email().optional(),
 })
+export type ResendServiceConfig = z.infer<typeof ResendServiceConfigSchema>
 
 export const BrevoServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
@@ -68,6 +72,7 @@ export const BrevoServiceConfigSchema = z.object({
   cloudflareApiToken: z.string().min(1).optional(),
   brandedSubdomain: z.string().optional(),
 })
+export type BrevoServiceConfig = z.infer<typeof BrevoServiceConfigSchema>
 
 export const TwilioServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
@@ -79,6 +84,7 @@ export const TwilioServiceConfigSchema = z.object({
   friendlyName: z.string().min(1).default("bootstrap-cli"),
   testPhone: E164PhoneSchema.optional(),
 })
+export type TwilioServiceConfig = z.infer<typeof TwilioServiceConfigSchema>
 
 export const TelnyxServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
@@ -90,6 +96,7 @@ export const TelnyxServiceConfigSchema = z.object({
   messagingProfileId: z.string().min(1).optional(),
   testPhone: E164PhoneSchema.optional(),
 })
+export type TelnyxServiceConfig = z.infer<typeof TelnyxServiceConfigSchema>
 
 export const BetterStackServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
@@ -100,6 +107,7 @@ export const BetterStackServiceConfigSchema = z.object({
   teamName: z.string().min(1).optional(),
   dataRegion: z.enum(["us_west", "germany", "singapore"]).default("germany"),
 })
+export type BetterStackServiceConfig = z.infer<typeof BetterStackServiceConfigSchema>
 
 export const TursoServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
@@ -108,6 +116,7 @@ export const TursoServiceConfigSchema = z.object({
   group: z.string().min(1).default("default"),
   location: z.string().min(1).default("aws-us-east-1"),
 })
+export type TursoServiceConfig = z.infer<typeof TursoServiceConfigSchema>
 
 export const DeploymentEnvironmentSchema = z.enum([
   "development",
@@ -143,6 +152,14 @@ export const NewRelicServiceConfigSchema = z.object({
   region: z.enum(["us", "eu", "jp"]).default("us"),
 }).merge(OtelSignalsConfigSchema)
 
+export const OtlpServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  endpoint: z.string().url(),
+  headers: z.record(z.string()).default({}),
+}).merge(OtelSignalsConfigSchema)
+
+export type OtlpServiceConfig = z.infer<typeof OtlpServiceConfigSchema>
+
 export const MasterTokensSchema = z.object({
   sentry: z.string().min(1).optional(),
   posthog: z.string().min(1).optional(),
@@ -154,6 +171,7 @@ export const MasterTokensSchema = z.object({
   turso: z.string().min(1).optional(),
   grafana: z.string().min(1).optional(),
   newrelic: z.string().min(1).optional(),
+  otlp: z.string().min(1).optional(),
 })
 
 export type MasterTokens = z.infer<typeof MasterTokensSchema>
@@ -169,6 +187,7 @@ export const ServicesConfigSchema = z.object({
   turso: TursoServiceConfigSchema.optional(),
   grafana: GrafanaServiceConfigSchema.optional(),
   newrelic: NewRelicServiceConfigSchema.optional(),
+  otlp: OtlpServiceConfigSchema.optional(),
 })
 
 export type ServicesConfig = z.infer<typeof ServicesConfigSchema>

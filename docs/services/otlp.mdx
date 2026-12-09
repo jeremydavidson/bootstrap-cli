@@ -1,0 +1,13 @@
+---
+title: Generic OTLP/HTTP
+description: Export OpenTelemetry signals to any compatible collector or vendor.
+---
+
+The generic OTLP adapter is the broadest observability integration. It accepts an
+OTLP/HTTP base endpoint, optional custom headers, and a service name, then writes
+the shared OpenTelemetry module and standard `OTEL_*` variables.
+
+The CLI treats the master token as a bearer token when no `Authorization` header
+is configured. Custom headers support providers such as Honeycomb, Axiom, Grafana
+Alloy, and self-hosted OpenTelemetry Collectors without a vendor-specific adapter.
+Validation posts small trace, log, and metric proofs to the configured endpoint.
