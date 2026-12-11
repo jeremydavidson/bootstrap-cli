@@ -12,7 +12,13 @@ import { fetchJson } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
+/**
+ * Regular expression matching E.164 phone numbers.
+ */
 const E164_RE = /^\+[1-9]\d{7,14}$/
+/**
+ * Telnyx API v2 base URL.
+ */
 const TELNYX_API = "https://api.telnyx.com/v2"
 
 /**
@@ -35,6 +41,9 @@ export interface TelnyxSecrets {
   messagingProfileId: string
 }
 
+/**
+ * Zod schema for telnyx messaging profile.
+ */
 const TelnyxMessagingProfileSchema = z.object({
   data: z.object({
     id: z.string(),
@@ -42,6 +51,9 @@ const TelnyxMessagingProfileSchema = z.object({
   }),
 }).passthrough()
 
+/**
+ * Zod schema for telnyx messaging profiles.
+ */
 const TelnyxMessagingProfilesSchema = z.object({
   data: z.array(z.object({
     id: z.string(),
@@ -49,24 +61,39 @@ const TelnyxMessagingProfilesSchema = z.object({
   }).passthrough()).default([]),
 }).passthrough()
 
+/**
+ * Zod schema for telnyx available number.
+ */
 const TelnyxAvailableNumberSchema = z.object({
   phone_number: z.string(),
 }).passthrough()
 
+/**
+ * Zod schema for telnyx available numbers.
+ */
 const TelnyxAvailableNumbersSchema = z.object({
   data: z.array(TelnyxAvailableNumberSchema).default([]),
 }).passthrough()
 
+/**
+ * Zod schema for telnyx phone number.
+ */
 const TelnyxPhoneNumberSchema = z.object({
   id: z.string(),
   phone_number: z.string(),
   messaging_profile_id: z.union([z.string(), z.null()]).optional(),
 }).passthrough()
 
+/**
+ * Zod schema for telnyx phone numbers.
+ */
 const TelnyxPhoneNumbersSchema = z.object({
   data: z.array(TelnyxPhoneNumberSchema).default([]),
 }).passthrough()
 
+/**
+ * Zod schema for telnyx number order.
+ */
 const TelnyxNumberOrderSchema = z.object({
   data: z.object({
     id: z.string(),
@@ -78,18 +105,27 @@ const TelnyxNumberOrderSchema = z.object({
   }).passthrough(),
 }).passthrough()
 
+/**
+ * Zod schema for telnyx message.
+ */
 const TelnyxMessageSchema = z.object({
   data: z.object({
     id: z.string(),
   }).passthrough(),
 }).passthrough()
 
+/**
+ * Builds auth headers for vendor API requests.
+ */
 function authHeaders(apiKey: string): Record<string, string> {
   return {
     Authorization: `Bearer ${apiKey}`,
   }
 }
 
+/**
+ * Resolves messaging profile.
+ */
 async function resolveMessagingProfile(
   apiKey: string,
   config: TelnyxAdapterConfig,
@@ -127,6 +163,9 @@ async function resolveMessagingProfile(
   return created.data.id
 }
 
+/**
+ * Resolves existing phone number.
+ */
 async function resolveExistingPhoneNumber(
   apiKey: string,
   phoneNumber: string,
@@ -165,6 +204,9 @@ async function resolveExistingPhoneNumber(
   return match
 }
 
+/**
+ * Purchase phone number.
+ */
 async function purchasePhoneNumber(
   apiKey: string,
   config: TelnyxAdapterConfig,

@@ -12,7 +12,13 @@ import { fetchJson, HttpError } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
+/**
+ * Regular expression matching E.164 phone numbers.
+ */
 const E164_RE = /^\+[1-9]\d{7,14}$/
+/**
+ * Regular expression matching Twilio Account SIDs.
+ */
 const ACCOUNT_SID_RE = /^AC[0-9a-fA-F]{32}$/
 
 /**
@@ -37,37 +43,58 @@ export interface TwilioSecrets {
   apiKeySecret?: string
 }
 
+/**
+ * Zod schema for twilio account.
+ */
 const TwilioAccountSchema = z.object({
   sid: z.string(),
   friendly_name: z.string().optional(),
   status: z.string().optional(),
 }).passthrough()
 
+/**
+ * Zod schema for twilio available number.
+ */
 const TwilioAvailableNumberSchema = z.object({
   phone_number: z.string(),
   friendly_name: z.string().optional(),
 }).passthrough()
 
+/**
+ * Zod schema for twilio available numbers.
+ */
 const TwilioAvailableNumbersSchema = z.object({
   available_phone_numbers: z.array(TwilioAvailableNumberSchema).default([]),
 }).passthrough()
 
+/**
+ * Zod schema for twilio incoming number.
+ */
 const TwilioIncomingNumberSchema = z.object({
   sid: z.string(),
   phone_number: z.string(),
   friendly_name: z.string().optional(),
 }).passthrough()
 
+/**
+ * Zod schema for twilio incoming numbers.
+ */
 const TwilioIncomingNumbersSchema = z.object({
   incoming_phone_numbers: z.array(TwilioIncomingNumberSchema).default([]),
 }).passthrough()
 
+/**
+ * Zod schema for twilio api key.
+ */
 const TwilioApiKeySchema = z.object({
   sid: z.string(),
   secret: z.string(),
   friendly_name: z.string().optional(),
 }).passthrough()
 
+/**
+ * Zod schema for twilio message.
+ */
 const TwilioMessageSchema = z.object({
   sid: z.string(),
   status: z.string().optional(),
@@ -110,6 +137,9 @@ export async function fetchTwilioForm<T>(
   return data as T
 }
 
+/**
+ * Resolves existing phone number.
+ */
 async function resolveExistingPhoneNumber(
   accountSid: string,
   authToken: string,
@@ -136,6 +166,9 @@ async function resolveExistingPhoneNumber(
   return match
 }
 
+/**
+ * Purchase phone number.
+ */
 async function purchasePhoneNumber(
   config: TwilioAdapterConfig,
   accountSid: string,

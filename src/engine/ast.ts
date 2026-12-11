@@ -30,6 +30,9 @@ export function createProject(targetDir: string): Project {
   })
 }
 
+/**
+ * Candidate Node entry filenames when resolving a project entrypoint.
+ */
 const NODE_ENTRYPOINTS = [
   "src/index.ts",
   "src/index.tsx",

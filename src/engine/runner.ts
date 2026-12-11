@@ -54,10 +54,16 @@ export interface RunnerResult {
   secretsByService: Record<string, Record<string, unknown>>
 }
 
+/**
+ * Error message.
+ */
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+/**
+ * Injects ion label into the target app.
+ */
 function injectionLabel(scanRoot: string, root: string): string {
   const rel = relative(scanRoot, root)
   if (rel === "") {
@@ -369,10 +375,16 @@ export async function runBootstrap(
  */
 export type BootstrapConfigSaveMode = "replace" | "merge"
 
+/**
+ * Returns whether plain object.
+ */
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
 }
 
+/**
+ * Merges plain objects.
+ */
 function mergePlainObjects(
   existing: Record<string, unknown>,
   incoming: Record<string, unknown>,
@@ -392,6 +404,9 @@ function mergePlainObjects(
   return merged
 }
 
+/**
+ * Merges services.
+ */
 function mergeServices(
   existing: ServicesConfig,
   incoming: ServicesConfig,
@@ -409,6 +424,9 @@ function mergeServices(
   return merged as ServicesConfig
 }
 
+/**
+ * Merges tokens.
+ */
 function mergeTokens(
   existing: MasterTokens | undefined,
   incoming: MasterTokens | undefined,
@@ -544,6 +562,9 @@ export function saveBootstrapSecrets(
   logger.success(`Saved secrets to ${path}`)
 }
 
+/**
+ * To env key.
+ */
 function toEnvKey(key: string): string {
   return key
     .replace(/([a-z])([A-Z])/g, "$1_$2")

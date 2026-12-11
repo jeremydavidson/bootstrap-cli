@@ -12,6 +12,9 @@ import { telnyxAdapter } from "./telnyx.adapter.js"
 import { tursoAdapter } from "./turso.adapter.js"
 import { twilioAdapter } from "./twilio.adapter.js"
 
+/**
+ * Built-in service adapters keyed by {@link ServiceId}.
+ */
 const ADAPTERS = {
   sentry: sentryAdapter,
   posthog: posthogAdapter,

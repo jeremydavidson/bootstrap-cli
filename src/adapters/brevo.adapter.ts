@@ -22,6 +22,9 @@ import type { PromptOptionsContext, ServiceAdapter } from "./base.js"
  */
 export const BREVO_AUTHORIZED_IPS_URL = "https://app.brevo.com/security/authorised_ips"
 
+/**
+ * Matches Brevo authorised-IP error messages and captures the blocked IP.
+ */
 const BREVO_UNRECOGNIZED_IP_RE = /unrecogni[sz]ed\s+IP\s+address(?:\s+(\d{1,3}(?:\.\d{1,3}){3}))?/i
 
 /**
@@ -80,6 +83,9 @@ export function formatBrevoDnsInstructions(
   return lines.join("\n")
 }
 
+/**
+ * Normalizes dns host.
+ */
 function normalizeDnsHost(hostName: string, domain: string): string {
   const trimmed = hostName.trim()
   if (trimmed === "" || trimmed === "@" || trimmed === domain) {
@@ -111,6 +117,9 @@ export interface BrevoSecrets {
   dnsAppliedViaCloudflare?: boolean
 }
 
+/**
+ * Zod schema for brevo dns record.
+ */
 const BrevoDnsRecordSchema = z.object({
   host_name: z.union([z.string(), z.null()]).optional().transform((v) => v ?? ""),
   type: z.union([z.string(), z.number()]).transform((v) => String(v)),
@@ -119,6 +128,9 @@ const BrevoDnsRecordSchema = z.object({
     .transform((v) => Boolean(v)),
 }).passthrough()
 
+/**
+ * Zod schema for brevo dns records object.
+ */
 const BrevoDnsRecordsObjectSchema = z.object({
   brevo_code: z.union([BrevoDnsRecordSchema, z.null()]).optional(),
   dkim_record: z.union([BrevoDnsRecordSchema, z.null()]).optional(),
@@ -127,6 +139,9 @@ const BrevoDnsRecordsObjectSchema = z.object({
   dmarc_record: z.union([BrevoDnsRecordSchema, z.null()]).optional(),
 }).passthrough()
 
+/**
+ * Zod schema for brevo create domain.
+ */
 const BrevoCreateDomainSchema = z.object({
   id: z.union([z.string(), z.number()]),
   domain_name: z.string(),
@@ -135,6 +150,9 @@ const BrevoCreateDomainSchema = z.object({
   dns_records: BrevoDnsRecordsObjectSchema.optional(),
 }).passthrough()
 
+/**
+ * Zod schema for brevo domain config.
+ */
 const BrevoDomainConfigSchema = z.object({
   domain: z.string().optional(),
   domain_name: z.string().optional(),
@@ -145,6 +163,9 @@ const BrevoDomainConfigSchema = z.object({
   dns_records: BrevoDnsRecordsObjectSchema.optional(),
 }).passthrough()
 
+/**
+ * Zod schema for brevo sender.
+ */
 const BrevoSenderSchema = z.object({
   id: z.union([z.string(), z.number()]),
   email: z.string().optional(),
@@ -152,10 +173,16 @@ const BrevoSenderSchema = z.object({
   active: z.boolean().optional(),
 })
 
+/**
+ * Zod schema for brevo senders list.
+ */
 const BrevoSendersListSchema = z.object({
   senders: z.array(BrevoSenderSchema).default([]),
 })
 
+/**
+ * Zod schema for brevo domain list item.
+ */
 const BrevoDomainListItemSchema = z.object({
   id: z.union([z.string(), z.number()]).optional(),
   domain_name: z.string(),
@@ -165,6 +192,9 @@ const BrevoDomainListItemSchema = z.object({
     .transform((v) => coerceBrevoFlag(v)),
 }).passthrough()
 
+/**
+ * Zod schema for brevo domains list.
+ */
 const BrevoDomainsListSchema = z.object({
   domains: z.array(BrevoDomainListItemSchema).default([]),
   count: z.number().optional(),
@@ -244,6 +274,9 @@ export function extractBrevoDomainList(payload: unknown): Array<{
   return results
 }
 
+/**
+ * Collect dns record.
+ */
 function collectDnsRecord(value: unknown, records: BrevoDnsRecord[]): void {
   if (value == null) {
     return
@@ -272,11 +305,17 @@ function collectDnsRecord(value: unknown, records: BrevoDnsRecord[]): void {
   })
 }
 
+/**
+ * Dns record key.
+ */
 function dnsRecordKey(record: BrevoDnsRecord): string {
   const host = record.hostName.trim().replace(/\.$/, "").toLowerCase() || "@"
   return `${record.type.toUpperCase()}:${host}`
 }
 
+/**
+ * Merges dns records.
+ */
 function mergeDnsRecords(
   base: BrevoDnsRecord[],
   extra: BrevoDnsRecord[],
@@ -294,6 +333,9 @@ function mergeDnsRecords(
   return merged
 }
 
+/**
+ * To dns records.
+ */
 function toDnsRecords(
   dns?: z.infer<typeof BrevoDnsRecordsObjectSchema> | Record<string, unknown> | null,
 ): BrevoDnsRecord[] {
@@ -386,12 +428,18 @@ export function extractBrevoDnsRecords(payload: unknown): BrevoDnsRecord[] {
   return toDnsRecords(dns as z.infer<typeof BrevoDnsRecordsObjectSchema>)
 }
 
+/**
+ * Brevo headers.
+ */
 function brevoHeaders(apiKey: string): Record<string, string> {
   return {
     "api-key": apiKey,
   }
 }
 
+/**
+ * Error text.
+ */
 function errorText(error: unknown): string {
   if (error instanceof HttpError) {
     return `${error.message}\n${error.body}`
@@ -503,6 +551,9 @@ export async function withBrevoAuthRetry<T>(
   throw rewriteBrevoAuthError(lastError)
 }
 
+/**
+ * Returns whether duplicate error.
+ */
 function isDuplicateError(error: unknown): boolean {
   if (!(error instanceof HttpError)) {
     return error instanceof Error && /already exists|duplicate_parameter/i.test(error.message)
@@ -510,6 +561,9 @@ function isDuplicateError(error: unknown): boolean {
   return /already exists|duplicate_parameter/i.test(error.body) || /already exists|duplicate_parameter/i.test(error.message)
 }
 
+/**
+ * Returns whether not found error.
+ */
 function isNotFoundError(error: unknown): boolean {
   return error instanceof HttpError && error.status === 404 && !isDuplicateError(error)
 }

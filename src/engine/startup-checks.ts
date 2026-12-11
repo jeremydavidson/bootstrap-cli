@@ -89,6 +89,9 @@ export type StartupPlatform = (typeof startupPlatforms)[number]
 `
 }
 
+/**
+ * To module specifier.
+ */
 function toModuleSpecifier(fromFile: string, toFile: string): string {
   const rel = relative(dirname(fromFile), toFile).replaceAll("\\", "/")
   const withoutExt = rel.replace(/\.tsx?$/, "")
@@ -744,6 +747,9 @@ export async function runStartupChecks(): Promise<void> {
 `
 }
 
+/**
+ * Insert startup call.
+ */
 function insertStartupCall(sourceText: string, checksModule: string): string {
   if (sourceText.includes("runStartupChecks")) {
     return sourceText
@@ -782,6 +788,9 @@ export async function register(): Promise<void> {
   return `${sourceFile.getFullText().trimEnd()}\n`
 }
 
+/**
+ * Insert otel call.
+ */
 function insertOtelCall(sourceText: string, otelModule: string): string {
   if (sourceText.includes("registerOTelFromEnv")) {
     return sourceText

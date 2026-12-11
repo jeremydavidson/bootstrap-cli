@@ -36,8 +36,14 @@ export const UNSUPPORTED_NEXT_CONFIG_FILENAMES = [
   "next.config.cts",
 ] as const
 
+/**
+ * Default Next.js pageExtensions when next.config does not set them.
+ */
 const DEFAULT_PAGE_EXTENSIONS = ["tsx", "ts", "jsx", "js"]
 
+/**
+ * Directory names skipped while scanning for Next.js apps.
+ */
 const SKIP_DIR_NAMES = new Set([
   "node_modules",
   "bower_components",
@@ -47,8 +53,14 @@ const SKIP_DIR_NAMES = new Set([
   "out",
 ])
 
+/**
+ * Maximum directory depth when discovering Next.js apps.
+ */
 const MAX_SCAN_DEPTH = 6
 
+/**
+ * Next.js major versions treated as fully supported.
+ */
 const SUPPORTED_NEXT_MAJORS = [15, 16] as const
 
 /**
@@ -115,14 +127,23 @@ export interface NextInjectionPlan {
   roots: string[]
 }
 
+/**
+ * Next options type used by this module.
+ */
 type NextOptions = Pick<BootstrapConfig["options"], "upgradeNext" | "allowUnsupportedNext">
 
+/**
+ * Command runner type used by this module.
+ */
 type CommandRunner = (
   command: string,
   args: string[],
   cwd: string,
 ) => Promise<void>
 
+/**
+ * Package manifest type used by this module.
+ */
 interface PackageManifest {
   name?: string
   dependencies?: Record<string, string>
@@ -532,6 +553,9 @@ export async function enforceNextVersionPolicy(
   return refreshed
 }
 
+/**
+ * Enforce one next app.
+ */
 async function enforceOneNextApp(
   scanRoot: string,
   app: NextAppProject,
@@ -568,6 +592,9 @@ async function enforceOneNextApp(
   throw new Error(unsupportedNextMessage(current))
 }
 
+/**
+ * Collect next warnings.
+ */
 function collectNextWarnings(app: NextAppProject): string[] {
   const warnings: string[] = []
   if (app.layout.shadowedAppDir) {
@@ -617,6 +644,9 @@ function collectNextWarnings(app: NextAppProject): string[] {
   return warnings
 }
 
+/**
+ * Returns whether convention file is present.
+ */
 function hasConventionFile(rootDir: string, base: string): boolean {
   const extensions = ["ts", "tsx", "js", "jsx", "mts", "mjs"]
   for (const folder of [".", "src"]) {
@@ -630,6 +660,9 @@ function hasConventionFile(rootDir: string, base: string): boolean {
   return false
 }
 
+/**
+ * Should scan tree.
+ */
 function shouldScanTree(dir: string): boolean {
   const markers = [
     "package.json",
@@ -649,6 +682,9 @@ function shouldScanTree(dir: string): boolean {
   return markers.some((name) => existsSync(join(dir, name)))
 }
 
+/**
+ * Walk next projects.
+ */
 function walkNextProjects(dir: string, depth: number, found: string[]): void {
   if (depth > MAX_SCAN_DEPTH) {
     return
@@ -676,6 +712,9 @@ function walkNextProjects(dir: string, depth: number, found: string[]): void {
   }
 }
 
+/**
+ * Directory looks like next app.
+ */
 function directoryLooksLikeNextApp(dir: string, entries: Dirent[]): boolean {
   const names = new Set(entries.map((entry) => entry.name))
   if (SUPPORTED_NEXT_CONFIG_FILENAMES.some((name) => names.has(name))) {
@@ -690,6 +729,9 @@ function directoryLooksLikeNextApp(dir: string, entries: Dirent[]): boolean {
   return nextDependencySpec(readManifest(dir)) !== undefined
 }
 
+/**
+ * Returns whether router directory is present.
+ */
 function hasRouterDirectory(dir: string): boolean {
   if (isDirectory(join(dir, "app")) || isDirectory(join(dir, "pages"))) {
     return true
@@ -697,6 +739,9 @@ function hasRouterDirectory(dir: string): boolean {
   return isDirectory(join(dir, "src", "app")) || isDirectory(join(dir, "src", "pages"))
 }
 
+/**
+ * Reads config hints.
+ */
 function readConfigHints(rootDir: string): NextConfigHints {
   const configFile = findSupportedNextConfig(rootDir) ?? findUnsupportedNextConfig(rootDir)
   if (!configFile) {
@@ -709,6 +754,9 @@ function readConfigHints(rootDir: string): NextConfigHints {
   }
 }
 
+/**
+ * Resolves instrumentation file.
+ */
 function resolveInstrumentationFile(
   rootDir: string,
   hasSrcDir: boolean,
@@ -724,11 +772,17 @@ function resolveInstrumentationFile(
   return hasSrcDir ? `src/instrumentation.${ext}` : `instrumentation.${ext}`
 }
 
+/**
+ * Choose new extension.
+ */
 function chooseNewExtension(pageExtensions: string[]): string {
   const preferred = ["ts", "tsx", "mts", "js", "mjs", "jsx"]
   return preferred.find((ext) => pageExtensions.includes(ext)) ?? pageExtensions[0] ?? "ts"
 }
 
+/**
+ * Finds router entry.
+ */
 function findRouterEntry(
   rootDir: string,
   routerDir: string | undefined,
@@ -749,6 +803,9 @@ function findRouterEntry(
   return undefined
 }
 
+/**
+ * Reads installed next version.
+ */
 function readInstalledNextVersion(appRoot: string, scanRoot: string): string | undefined {
   let dir = resolve(appRoot)
   const stop = resolve(scanRoot)
@@ -768,6 +825,9 @@ function readInstalledNextVersion(appRoot: string, scanRoot: string): string | u
   }
 }
 
+/**
+ * Reads package version.
+ */
 function readPackageVersion(file: string): string | undefined {
   if (!existsSync(file)) {
     return undefined
@@ -783,6 +843,9 @@ function readPackageVersion(file: string): string | undefined {
   }
 }
 
+/**
+ * Reads manifest.
+ */
 function readManifest(dir: string): PackageManifest | undefined {
   const file = join(dir, "package.json")
   if (!existsSync(file)) {
@@ -804,6 +867,9 @@ function readManifest(dir: string): PackageManifest | undefined {
   }
 }
 
+/**
+ * Next dependency spec.
+ */
 function nextDependencySpec(manifest: PackageManifest | undefined): string | undefined {
   if (!manifest) {
     return undefined
@@ -813,6 +879,9 @@ function nextDependencySpec(manifest: PackageManifest | undefined): string | und
     ?? manifest.peerDependencies?.next
 }
 
+/**
+ * Reads string map.
+ */
 function readStringMap(value: unknown): Record<string, string> | undefined {
   if (!isRecord(value)) {
     return undefined
@@ -826,11 +895,17 @@ function readStringMap(value: unknown): Record<string, string> | undefined {
   return entries
 }
 
+/**
+ * Reads string property.
+ */
 function readStringProperty(source: string, key: string): string | undefined {
   const match = source.match(new RegExp(`\\b${key}\\s*:\\s*["'\`]([^"'\`]+)["'\`]`))
   return match?.[1]
 }
 
+/**
+ * Reads string array.
+ */
 function readStringArray(source: string, key: string): string[] | undefined {
   const match = source.match(new RegExp(`\\b${key}\\s*:\\s*\\[([^\\]]*)\\]`))
   const body = match?.[1]

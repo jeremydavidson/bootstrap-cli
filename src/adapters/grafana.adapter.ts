@@ -45,6 +45,9 @@ export interface GrafanaSecrets {
   serviceName: string
 }
 
+/**
+ * Zod schema for grafana stack.
+ */
 const GrafanaStackSchema = z.object({
   id: z.union([z.string(), z.number()]),
   slug: z.string(),
@@ -56,47 +59,74 @@ const GrafanaStackSchema = z.object({
   status: z.string().optional(),
 }).passthrough()
 
+/**
+ * Zod schema for grafana stack list.
+ */
 const GrafanaStackListSchema = z.union([
   z.array(GrafanaStackSchema),
   z.object({ items: z.array(GrafanaStackSchema) }).passthrough(),
 ])
 
+/**
+ * Zod schema for grafana connections.
+ */
 const GrafanaConnectionsSchema = z.object({
   otlpHttpUrl: z.string().url(),
 }).passthrough()
 
+/**
+ * Zod schema for grafana access policy.
+ */
 const GrafanaAccessPolicySchema = z.object({
   id: z.string(),
   name: z.string().optional(),
 }).passthrough()
 
+/**
+ * Zod schema for grafana access policy list.
+ */
 const GrafanaAccessPolicyListSchema = z.union([
   z.array(GrafanaAccessPolicySchema),
   z.object({ items: z.array(GrafanaAccessPolicySchema) }).passthrough(),
 ])
 
+/**
+ * Zod schema for grafana token.
+ */
 const GrafanaTokenSchema = z.object({
   id: z.string().optional(),
   token: z.string().min(1),
   name: z.string().optional(),
 }).passthrough()
 
+/**
+ * Cloud headers.
+ */
 function cloudHeaders(token: string): Record<string, string> {
   return {
     Authorization: `Bearer ${token}`,
   }
 }
 
+/**
+ * As list.
+ */
 function asList<T>(
   parsed: T[] | { items: T[] },
 ): T[] {
   return Array.isArray(parsed) ? parsed : parsed.items
 }
 
+/**
+ * Stack id.
+ */
 function stackId(stack: z.infer<typeof GrafanaStackSchema>): string {
   return String(stack.id)
 }
 
+/**
+ * Metrics instance id.
+ */
 function metricsInstanceId(stack: z.infer<typeof GrafanaStackSchema>): string {
   if (stack.hmInstancePromId === undefined) {
     throw new Error(
@@ -106,6 +136,9 @@ function metricsInstanceId(stack: z.infer<typeof GrafanaStackSchema>): string {
   return String(stack.hmInstancePromId)
 }
 
+/**
+ * Lists stacks.
+ */
 async function listStacks(
   orgSlug: string,
   token: string,
@@ -120,6 +153,9 @@ async function listStacks(
   return asList(payload)
 }
 
+/**
+ * Creates stack.
+ */
 async function createStack(
   config: GrafanaAdapterConfig,
   token: string,
@@ -139,6 +175,9 @@ async function createStack(
   )
 }
 
+/**
+ * Stack connections.
+ */
 async function stackConnections(
   stackSlug: string,
   token: string,
@@ -152,6 +191,9 @@ async function stackConnections(
   )
 }
 
+/**
+ * Lists access policies.
+ */
 async function listAccessPolicies(
   regionSlug: string,
   token: string,
@@ -166,6 +208,9 @@ async function listAccessPolicies(
   return asList(payload)
 }
 
+/**
+ * Creates access policy.
+ */
 async function createAccessPolicy(
   stack: z.infer<typeof GrafanaStackSchema>,
   policyName: string,
@@ -207,6 +252,9 @@ async function createAccessPolicy(
   }
 }
 
+/**
+ * Creates access policy token.
+ */
 async function createAccessPolicyToken(
   policyId: string,
   tokenName: string,

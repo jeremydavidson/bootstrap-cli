@@ -80,6 +80,9 @@ export function serializeEnv(
   return body.endsWith("\n") || body.length === 0 ? body : `${body}\n`
 }
 
+/**
+ * Formats env value.
+ */
 function formatEnvValue(value: string): string {
   if (/[\s#"']/.test(value)) {
     return `"${value.replace(/"/g, '\\"')}"`

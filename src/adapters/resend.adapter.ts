@@ -32,12 +32,18 @@ export interface ResendSecrets {
   masterToken: string
 }
 
+/**
+ * Zod schema for resend domain.
+ */
 const ResendDomainSchema = z.object({
   id: z.string(),
   name: z.string(),
   status: z.string().optional(),
 })
 
+/**
+ * Zod schema for resend api key.
+ */
 const ResendApiKeySchema = z.object({
   id: z.string(),
   token: z.string(),

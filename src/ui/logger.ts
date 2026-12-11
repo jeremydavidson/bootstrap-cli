@@ -1,5 +1,8 @@
 import pc from "picocolors"
 
+/**
+ * Regexes used by {@link maskSecrets} to redact credentials in log output.
+ */
 const SENSITIVE_PATTERNS = [
   /Bearer\s+[A-Za-z0-9._-]+/gi,
   /(?:token|key|secret|password|dsn|uri|api[_-]?key)[=:]\s*["']?[^\s"',}]+/gi,

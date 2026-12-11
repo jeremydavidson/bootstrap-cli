@@ -39,6 +39,9 @@ export const ServiceIdSchema = z.enum([
  */
 export type ServiceId = z.infer<typeof ServiceIdSchema>
 
+/**
+ * Zod schema for e164 phone.
+ */
 const E164PhoneSchema = z.string().regex(
   /^\+[1-9]\d{7,14}$/,
   "Use E.164 format like +15551234567",

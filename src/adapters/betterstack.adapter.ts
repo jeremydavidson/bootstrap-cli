@@ -24,8 +24,14 @@ import { findSupportedNextConfig, findUnsupportedNextConfig, resolveNextRouterLa
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
+/**
+ * Default Better Stack team name when none is configured.
+ */
 const DEFAULT_BETTER_STACK_TEAM = "Your team"
 
+/**
+ * Sentinel strings treated as an unset optional team slug.
+ */
 const BLANK_TEAM_VALUES = new Set([
   "",
   "optional",
@@ -104,6 +110,9 @@ export interface BetterStackSecrets {
   errorsIngestingHost: string
 }
 
+/**
+ * Zod schema for resource attributes.
+ */
 const ResourceAttributesSchema = z.object({
   url: z.string().optional(),
   pronounceable_name: z.string().optional(),
@@ -116,29 +125,47 @@ const ResourceAttributesSchema = z.object({
   platform: z.string().optional(),
 }).passthrough()
 
+/**
+ * Zod schema for resource.
+ */
 const ResourceSchema = z.object({
   id: z.union([z.string(), z.number()]),
   type: z.string().optional(),
   attributes: ResourceAttributesSchema.optional(),
 })
 
+/**
+ * Zod schema for resource envelope.
+ */
 const ResourceEnvelopeSchema = z.union([
   ResourceSchema,
   z.object({ data: ResourceSchema }),
 ])
 
+/**
+ * Zod schema for resource list.
+ */
 const ResourceListSchema = z.object({
   data: z.array(ResourceSchema),
 })
 
+/**
+ * Better stack resource type used by this module.
+ */
 type BetterStackResource = z.infer<typeof ResourceSchema>
 
+/**
+ * Builds auth headers for vendor API requests.
+ */
 function authHeaders(token: string): Record<string, string> {
   return {
     Authorization: `Bearer ${token}`,
   }
 }
 
+/**
+ * Unwrap resource.
+ */
 function unwrapResource(payload: z.infer<typeof ResourceEnvelopeSchema>): BetterStackResource {
   if ("data" in payload) {
     return payload.data
@@ -146,14 +173,23 @@ function unwrapResource(payload: z.infer<typeof ResourceEnvelopeSchema>): Better
   return payload
 }
 
+/**
+ * Resource id.
+ */
 function resourceId(resource: BetterStackResource): string {
   return String(resource.id)
 }
 
+/**
+ * App name from config.
+ */
 function appNameFromConfig(config: BetterStackAdapterConfig): string {
   return config.appName ?? config.monitorName
 }
 
+/**
+ * Team query.
+ */
 function teamQuery(teamName: string | undefined): string {
   if (!teamName) {
     return ""
@@ -738,22 +774,34 @@ export const betterStackErrors = {
  */
 export const betterstackAdapter = new BetterStackAdapter()
 
+/**
+ * Needs team name.
+ */
 function needsTeamName(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error)
   return /team(_name)?/i.test(message)
 }
 
+/**
+ * Resolves app dir.
+ */
 function resolveAppDir(targetDir: string): string {
   const appDir = resolveNextRouterLayout(targetDir).appDir
   return join(targetDir, appDir ?? "app")
 }
 
+/**
+ * Relative to target.
+ */
 function relativeToTarget(targetDir: string, absolute: string): string {
   return absolute.startsWith(targetDir)
     ? absolute.slice(targetDir.length).replace(/^[/\\]/, "")
     : absolute
 }
 
+/**
+ * Better stack rum source.
+ */
 function betterStackRumSource(): string {
   return `/**
  * Better Stack JS tag for Error Tracking and Real User Monitoring.
@@ -779,6 +827,9 @@ export function BetterStackRum() {
 `
 }
 
+/**
+ * Better stack error page source.
+ */
 function betterStackErrorPageSource(): string {
   return `"use client"
 
@@ -818,6 +869,9 @@ export default function ErrorPage({
 `
 }
 
+/**
+ * Wraps next config with better stack.
+ */
 async function wrapNextConfigWithBetterStack(targetDir: string): Promise<void> {
   const relative = findSupportedNextConfig(targetDir)
   if (!relative) {
@@ -956,6 +1010,9 @@ export function wrapCommonJsModuleExports(sourceFile: SourceFile): boolean {
   return wrapped
 }
 
+/**
+ * Injects layout components into the target app.
+ */
 async function injectLayoutComponents(
   targetDir: string,
   entry: string | undefined,
@@ -1001,6 +1058,9 @@ async function pingMonitorUrl(url: string): Promise<string> {
   }
 }
 
+/**
+ * Ping telemetry ingest.
+ */
 async function pingTelemetryIngest(secrets: BetterStackSecrets): Promise<string> {
   if (!secrets.sourceToken || !secrets.ingestingHost) {
     return "telemetry ingest skipped (no source token)"

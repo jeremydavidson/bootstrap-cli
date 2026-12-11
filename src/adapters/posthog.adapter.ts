@@ -37,12 +37,18 @@ export interface PostHogSecrets {
   personalApiKey: string
 }
 
+/**
+ * Zod schema for post hog project.
+ */
 const PostHogProjectSchema = z.object({
   id: z.union([z.string(), z.number()]),
   name: z.string(),
   api_token: z.string().optional(),
 })
 
+/**
+ * Zod schema for post hog project list.
+ */
 const PostHogProjectListSchema = z.union([
   z.array(PostHogProjectSchema),
   z.object({
@@ -50,12 +56,18 @@ const PostHogProjectListSchema = z.union([
   }),
 ])
 
+/**
+ * App host from ingest.
+ */
 function appHostFromIngest(host: string): string {
   return host.includes("eu")
     ? "https://eu.posthog.com"
     : "https://us.posthog.com"
 }
 
+/**
+ * Enriches post hog error with actionable context.
+ */
 function enrichPostHogError(error: unknown): Error {
   if (!(error instanceof HttpError)) {
     return error instanceof Error ? error : new Error(String(error))

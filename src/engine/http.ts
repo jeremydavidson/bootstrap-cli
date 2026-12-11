@@ -30,6 +30,9 @@ export interface FetchJsonOptions {
   schema?: z.ZodType
 }
 
+/**
+ * Default retry count for transient HTTP failures in fetchJson.
+ */
 const DEFAULT_RETRIES = 3
 
 /**

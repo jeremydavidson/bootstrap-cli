@@ -38,14 +38,23 @@ export interface SentrySecrets {
   apiBaseUrl: string
 }
 
+/**
+ * Zod schema for sentry project.
+ */
 const SentryProjectSchema = z.object({
   id: z.union([z.string(), z.number()]),
   slug: z.string(),
   name: z.string(),
 })
 
+/**
+ * Zod schema for sentry project list.
+ */
 const SentryProjectListSchema = z.array(SentryProjectSchema)
 
+/**
+ * Zod schema for sentry org.
+ */
 const SentryOrgSchema = z.object({
   slug: z.string(),
   name: z.string().optional(),
@@ -55,23 +64,41 @@ const SentryOrgSchema = z.object({
   }).optional(),
 })
 
+/**
+ * Zod schema for sentry org list.
+ */
 const SentryOrgListSchema = z.array(SentryOrgSchema)
 
+/**
+ * Zod schema for sentry team.
+ */
 const SentryTeamSchema = z.object({
   slug: z.string(),
   name: z.string().optional(),
 })
 
+/**
+ * Zod schema for sentry team list.
+ */
 const SentryTeamListSchema = z.array(SentryTeamSchema)
 
+/**
+ * Zod schema for sentry key.
+ */
 const SentryKeySchema = z.object({
   dsn: z.object({
     public: z.string().url(),
   }),
 })
 
+/**
+ * Zod schema for sentry keys response.
+ */
 const SentryKeysResponseSchema = z.array(SentryKeySchema)
 
+/**
+ * Sentinel strings treated as an unset optional team slug.
+ */
 const BLANK_TEAM_VALUES = new Set([
   "",
   "leave blank to skip",
@@ -84,9 +111,18 @@ const BLANK_TEAM_VALUES = new Set([
   "blank",
 ])
 
+/**
+ * Sentry control-plane API host used for org-scoped requests.
+ */
 const CONTROL_PLANE_HOST = "https://sentry.io"
+/**
+ * Known Sentry regional API hosts tried when resolving org region.
+ */
 const REGION_HOSTS = ["https://us.sentry.io", "https://de.sentry.io"] as const
 
+/**
+ * Normalizes optional slug.
+ */
 function normalizeOptionalSlug(value: unknown): string | undefined {
   if (typeof value !== "string") {
     return undefined
@@ -98,6 +134,9 @@ function normalizeOptionalSlug(value: unknown): string | undefined {
   return trimmed
 }
 
+/**
+ * Builds auth headers for vendor API requests.
+ */
 function authHeaders(token: string): Record<string, string> {
   return {
     Authorization: `Bearer ${token}`,
@@ -146,10 +185,16 @@ export function sentryApiHosts(token: string): string[] {
   return [fromToken, ...hosts.filter((host) => host !== fromToken)]
 }
 
+/**
+ * Returns whether retargetable status.
+ */
 function isRetargetableStatus(status: number): boolean {
   return status === 403 || status === 404
 }
 
+/**
+ * Enriches sentry error with actionable context.
+ */
 function enrichSentryError(
   error: unknown,
   mode: "create" | "existing",
@@ -181,6 +226,9 @@ function enrichSentryError(
   return error instanceof Error ? error : new Error(String(error))
 }
 
+/**
+ * Sentry api context type used by this module.
+ */
 interface SentryApiContext {
   baseUrl: string
   orgSlug: string
@@ -705,17 +753,34 @@ Sentry.init({
   }
 }
 
+/**
+ * Converts a Sentry DSN into the envelope ingest URL used for validation posts.
+ *
+ * @param dsn - Project DSN from Sentry.
+ * @returns Envelope endpoint URL for the DSN host and project id.
+ */
 export function dsnToIngestUrl(dsn: string): string {
   const parsed = new URL(dsn)
   const projectId = parsed.pathname.replace(/^\//, "")
   return `${parsed.protocol}//${parsed.host}/api/${projectId}/envelope/`
 }
 
+/**
+ * Extracts the public key (username) from a Sentry DSN URL.
+ *
+ * @param dsn - Project DSN from Sentry.
+ */
 export function extractPublicKey(dsn: string): string {
   const parsed = new URL(dsn)
   return parsed.username
 }
 
+/**
+ * Builds a minimal Sentry envelope payload for synthetic validation events.
+ *
+ * @param dsn - Project DSN embedded in the envelope header.
+ * @returns Newline-delimited envelope body ready to POST.
+ */
 export function buildSentryTestEnvelope(dsn: string): string {
   const eventId = crypto.randomUUID().replace(/-/g, "")
   const header = JSON.stringify({

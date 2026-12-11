@@ -34,6 +34,9 @@ import {
 } from "./engine/runner.js"
 import { logger } from "./ui/logger.js"
 
+/**
+ * Commander CLI flags parsed from argv for a bootstrap-cli run.
+ */
 interface CliOptions {
   config?: string
   nonInteractive?: boolean
@@ -47,6 +50,9 @@ interface CliOptions {
   allowUnsupportedNext?: boolean
 }
 
+/**
+ * Per-service hints shown when prompting for master API tokens interactively.
+ */
 const TOKEN_HINTS: Partial<Record<ServiceId, string>> = {
   sentry: "User/Org Auth Token with project:read (project:write to create)",
   posthog: "Personal API Key (phx_…), not project key phc_…",
@@ -61,6 +67,12 @@ const TOKEN_HINTS: Partial<Record<ServiceId, string>> = {
   otlp: "Optional bearer token; custom headers can be supplied in config",
 }
 
+/**
+ * Builds a BootstrapConfig by prompting for target dir, Next apps, services, and tokens.
+ *
+ * @param options - CLI flags that seed defaults for the interactive flow.
+ * @returns Fully populated config ready for {@link runBootstrap}.
+ */
 async function promptInteractiveConfig(
   options: CliOptions,
 ): Promise<BootstrapConfig> {
@@ -165,6 +177,13 @@ async function promptInteractiveConfig(
   }
 }
 
+/**
+ * Shows a yes/no confirm prompt and exits cleanly if the user cancels.
+ *
+ * @param message - Confirm prompt text.
+ * @param initialValue - Default selection.
+ * @returns True when the user confirms.
+ */
 async function confirmPrompt(
   message: string,
   initialValue: boolean,
@@ -177,12 +196,20 @@ async function confirmPrompt(
   return Boolean(result)
 }
 
+/**
+ * Next.js selection flags shared by interactive discovery and version policy prompts.
+ */
 interface NextAppFlagInput {
   nextApps?: string[]
   upgradeNext: boolean
   allowUnsupportedNext: boolean
 }
 
+/**
+ * Returns `--next-app` paths from CLI options, or undefined when none were passed.
+ *
+ * @param options - Parsed CLI options.
+ */
 function cliNextApps(options: CliOptions): string[] | undefined {
   if (!options.nextApp || options.nextApp.length === 0) {
     return undefined
@@ -190,6 +217,12 @@ function cliNextApps(options: CliOptions): string[] | undefined {
   return options.nextApp
 }
 
+/**
+ * Normalizes a Next app path to a POSIX-style path relative to the scan root.
+ *
+ * @param targetDir - Scan root (usually `--dir`).
+ * @param value - Absolute or relative app path from flags or prompts.
+ */
 function presetRelative(targetDir: string, value: string): string {
   const absolute = resolve(targetDir, value)
   const rel = relative(targetDir, absolute)
@@ -253,6 +286,14 @@ async function promptNextAppSelection(
   }
 }
 
+/**
+ * Resolves which discovered Next.js apps to configure from presets or a multiselect.
+ *
+ * @param targetDir - Scan root used to normalize preset paths.
+ * @param discovered - Apps found under the target directory.
+ * @param preset - Optional `--next-app` relative paths.
+ * @returns Selected Next.js projects.
+ */
 async function selectDiscoveredNextApps(
   targetDir: string,
   discovered: NextAppProject[],
@@ -303,6 +344,15 @@ async function selectDiscoveredNextApps(
   return discovered.filter((app) => chosen.has(app.relativeRoot))
 }
 
+/**
+ * Enforces Next.js version policy for one app (continue, upgrade, allow, or ask).
+ *
+ * @param scanRoot - Root used when re-inspecting the app after an upgrade.
+ * @param app - Discovered Next.js project.
+ * @param flags - Upgrade / allow-unsupported flags from the CLI.
+ * @param alreadyAllowed - Whether an earlier app already opted into unsupported.
+ * @returns True when the user allows an unsupported version for this run.
+ */
 async function resolveNextAppVersion(
   scanRoot: string,
   app: NextAppProject,
@@ -363,6 +413,13 @@ async function resolveNextAppVersion(
   return true
 }
 
+/**
+ * Runs the official Next.js upgrade codemod, or asks to continue on failure.
+ *
+ * @param scanRoot - Root used when re-inspecting the app after upgrade.
+ * @param app - Next.js project to upgrade.
+ * @returns True when continuing on an unsupported version after upgrade/skip.
+ */
 async function upgradeNextAppOrAllow(
   scanRoot: string,
   app: NextAppProject,
@@ -429,6 +486,13 @@ async function promptConfigSaveMode(configPath: string): Promise<BootstrapConfig
   return result === "replace" ? "replace" : "merge"
 }
 
+/**
+ * Loads and validates bootstrap.config.json, overlaying CLI flag overrides.
+ *
+ * @param configPath - Absolute path to the config file.
+ * @param options - CLI flags that override matching config options.
+ * @returns Parsed BootstrapConfig with resolved targetDir and option overlays.
+ */
 function loadConfigFromFile(
   configPath: string,
   options: CliOptions,
@@ -452,6 +516,14 @@ function loadConfigFromFile(
   }
 }
 
+/**
+ * Interactively offers to persist bootstrap.config.json and .env.bootstrap after a run.
+ *
+ * @param config - Config used for the completed run.
+ * @param secretsByService - Provisioned secrets keyed by service id.
+ * @param interactive - When false, skips all save prompts.
+ * @param outcomes - Per-service stage outcomes used when writing .env.bootstrap notes.
+ */
 async function maybeSaveConfig(
   config: BootstrapConfig,
   secretsByService: Record<string, Record<string, unknown>>,
@@ -596,6 +668,9 @@ export async function main(argv = process.argv): Promise<void> {
   await program.parseAsync(argv)
 }
 
+/**
+ * True when this module is executed directly rather than imported.
+ */
 const isDirectRun =
   process.argv[1] !== undefined
   && import.meta.url === pathToFileURL(process.argv[1]).href

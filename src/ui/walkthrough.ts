@@ -23,6 +23,9 @@ export function renderWalkthrough(
   }
 }
 
+/**
+ * Formats status value.
+ */
 function formatStatusValue(value: unknown): string {
   if (value === null || value === undefined) {
     return "n/a"

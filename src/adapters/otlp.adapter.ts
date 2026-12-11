@@ -28,6 +28,9 @@ export const OtlpAdapterConfigSchema = OtlpServiceConfigSchema
  */
 export type OtlpAdapterConfig = OtlpServiceConfig
 
+/**
+ * Zod schema for otlp secrets.
+ */
 const OtlpSecretsSchema = z.object({
   endpoint: z.string().url(),
   headers: z.string(),
@@ -39,6 +42,9 @@ const OtlpSecretsSchema = z.object({
  */
 export type OtlpSecrets = z.infer<typeof OtlpSecretsSchema>
 
+/**
+ * Headers for config.
+ */
 function headersForConfig(config: OtlpAdapterConfig, token: string): string {
   const headers = { ...config.headers }
   if (token && !Object.keys(headers).some((key) => key.toLowerCase() === "authorization")) {

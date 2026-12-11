@@ -198,6 +198,9 @@ export function buildOtelResourceAttributes(options: {
   ].join(",")
 }
 
+/**
+ * Otlp resource attributes.
+ */
 function otlpResourceAttributes(
   serviceName: string,
   extra?: Record<string, string>,
@@ -213,6 +216,9 @@ function otlpResourceAttributes(
   }))
 }
 
+/**
+ * Random hex.
+ */
 function randomHex(byteLength: number): string {
   const bytes = crypto.getRandomValues(new Uint8Array(byteLength))
   return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("")
@@ -368,6 +374,9 @@ export interface OtlpPostResult {
   url: string
 }
 
+/**
+ * Post otlp json.
+ */
 async function postOtlpJson(
   url: string,
   headers: string,

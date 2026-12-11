@@ -33,6 +33,9 @@ export interface TursoSecrets {
   apiToken: string
 }
 
+/**
+ * Zod schema for turso database.
+ */
 const TursoDatabaseSchema = z.object({
   Database: z.object({
     Name: z.string(),
@@ -47,6 +50,9 @@ const TursoDatabaseSchema = z.object({
   }).optional(),
 }).passthrough()
 
+/**
+ * Zod schema for turso token.
+ */
 const TursoTokenSchema = z.object({
   jwt: z.string().optional(),
   token: z.string().optional(),

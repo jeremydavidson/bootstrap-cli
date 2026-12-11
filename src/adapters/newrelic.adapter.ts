@@ -44,10 +44,16 @@ export interface NewRelicSecrets {
   ingestKeyId: string
 }
 
+/**
+ * Zod schema for nerd graph error.
+ */
 const NerdGraphErrorSchema = z.object({
   message: z.string(),
 }).passthrough()
 
+/**
+ * Zod schema for created ingest key.
+ */
 const CreatedIngestKeySchema = z.object({
   id: z.union([z.string(), z.number()]).optional(),
   key: z.string().min(1).optional(),
@@ -55,6 +61,9 @@ const CreatedIngestKeySchema = z.object({
   type: z.string().optional(),
 }).passthrough()
 
+/**
+ * Zod schema for create keys data.
+ */
 const CreateKeysDataSchema = z.object({
   data: z.object({
     apiAccessCreateKeys: z.object({
@@ -65,6 +74,9 @@ const CreateKeysDataSchema = z.object({
   errors: z.array(NerdGraphErrorSchema).optional(),
 }).passthrough()
 
+/**
+ * Nerd graph headers.
+ */
 function nerdGraphHeaders(userApiKey: string): Record<string, string> {
   return {
     "API-Key": userApiKey,
@@ -72,12 +84,18 @@ function nerdGraphHeaders(userApiKey: string): Record<string, string> {
   }
 }
 
+/**
+ * First graph qlerror.
+ */
 function firstGraphQLError(
   errors: Array<{ message: string }> | undefined,
 ): string | undefined {
   return errors?.[0]?.message
 }
 
+/**
+ * Creates ingest license key.
+ */
 async function createIngestLicenseKey(
   config: NewRelicAdapterConfig,
   userApiKey: string,

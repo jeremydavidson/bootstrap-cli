@@ -9,6 +9,9 @@ import { logger } from "../ui/logger.js"
  */
 export type PackageManager = "pnpm" | "npm" | "yarn" | "bun"
 
+/**
+ * Lockfile filenames mapped to their package managers.
+ */
 const LOCKFILE_MAP: Array<{ file: string; manager: PackageManager }> = [
   { file: "pnpm-lock.yaml", manager: "pnpm" },
   { file: "yarn.lock", manager: "yarn" },
@@ -43,6 +46,9 @@ export function detectPackageManager(
   }
 }
 
+/**
+ * Builds install args.
+ */
 function buildInstallArgs(
   manager: PackageManager,
   packages: string[],

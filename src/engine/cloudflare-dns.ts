@@ -5,6 +5,9 @@ import { z } from "zod"
 import { logger } from "../ui/logger.js"
 import { fetchJson } from "./http.js"
 
+/**
+ * Cloudflare API v4 base URL.
+ */
 const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4"
 
 /**
@@ -42,6 +45,9 @@ export interface CloudflareDnsApplyResult {
   details: string
 }
 
+/**
+ * Zod schema for cloudflare envelope.
+ */
 const CloudflareEnvelopeSchema = z.object({
   success: z.boolean(),
   errors: z.array(z.object({
@@ -50,13 +56,22 @@ const CloudflareEnvelopeSchema = z.object({
   result: z.unknown().optional(),
 }).passthrough()
 
+/**
+ * Zod schema for cloudflare zone.
+ */
 const CloudflareZoneSchema = z.object({
   id: z.string(),
   name: z.string(),
 })
 
+/**
+ * Zod schema for cloudflare zones result.
+ */
 const CloudflareZonesResultSchema = z.array(CloudflareZoneSchema)
 
+/**
+ * Zod schema for cloudflare dns record.
+ */
 const CloudflareDnsRecordSchema = z.object({
   id: z.string(),
   type: z.string(),
@@ -64,8 +79,14 @@ const CloudflareDnsRecordSchema = z.object({
   content: z.string(),
 })
 
+/**
+ * Zod schema for cloudflare dns list.
+ */
 const CloudflareDnsListSchema = z.array(CloudflareDnsRecordSchema)
 
+/**
+ * Cf headers.
+ */
 function cfHeaders(token: string): Record<string, string> {
   return {
     Authorization: `Bearer ${token}`,
@@ -130,11 +151,17 @@ export function normalizeCnameTarget(value: string): string {
   return value.trim().replace(/\.$/, "")
 }
 
+/**
+ * Txt is quoted.
+ */
 function txtIsQuoted(value: string): boolean {
   const trimmed = value.trim()
   return trimmed.startsWith("\"") && trimmed.endsWith("\"") && trimmed.length >= 2
 }
 
+/**
+ * Dns record body.
+ */
 function dnsRecordBody(
   type: string,
   name: string,
@@ -152,6 +179,9 @@ function dnsRecordBody(
   return body
 }
 
+/**
+ * Record purpose.
+ */
 function recordPurpose(content: string): "brevo" | "dmarc" | "dkim" | "other" {
   const value = normalizeTxtContent(content).toLowerCase()
   if (value.startsWith("brevo-code")) {
@@ -166,6 +196,9 @@ function recordPurpose(content: string): "brevo" | "dmarc" | "dkim" | "other" {
   return "other"
 }
 
+/**
+ * Cf request.
+ */
 async function cfRequest<T>(
   url: string,
   token: string,
