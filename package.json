@@ -32,7 +32,7 @@
   },
   "description": "Provision, configure, and validate developer service integrations in Next.js applications",
   "devDependencies": {
-    "@eslint/js": "^9.25.1",
+    "@eslint/js": "^10.0.1",
     "@types/node": "^26.6.12",
     "@vitest/coverage-v8": "^3.1.2",
     "eslint": "^9.25.1",
