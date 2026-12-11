@@ -11,16 +11,16 @@
   "scripts": {
     "build": "tsup",
     "dev": "tsx src/index.ts",
-    "lint": "eslint . --ext .ts",
-    "lint:fix": "eslint . --ext .ts --fix",
-    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json",
-    "test": "vitest run",
-    "test:coverage": "vitest run --coverage",
     "docs:api": "typedoc",
+    "lint:fix": "eslint . --ext .ts --fix",
+    "lint": "eslint . --ext .ts",
     "prepublishOnly": "yarn build",
-    "release": "release-kit release",
     "release:status": "release-kit status",
-    "sync-version": "release-kit sync"
+    "release": "release-kit release",
+    "sync-version": "release-kit sync",
+    "test:coverage": "vitest run --coverage",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.typecheck.json"
   },
   "dependencies": {
     "@clack/prompts": "^0.10.1",
