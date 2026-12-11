@@ -2,6 +2,9 @@ import type { z } from "zod"
 
 import { logger } from "../ui/logger.js"
 
+/**
+ * HTTP failure with status, body snippet, and retryability hint.
+ */
 export class HttpError extends Error {
   readonly status: number
   readonly body: string
@@ -16,6 +19,9 @@ export class HttpError extends Error {
   }
 }
 
+/**
+ * Options for fetchJson, including retries and optional Zod parsing.
+ */
 export interface FetchJsonOptions {
   method?: "GET" | "POST" | "PUT" | "PATCH" | "DELETE"
   headers?: Record<string, string>

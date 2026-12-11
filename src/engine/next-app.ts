@@ -51,10 +51,19 @@ const MAX_SCAN_DEPTH = 6
 
 const SUPPORTED_NEXT_MAJORS = [15, 16] as const
 
+/**
+ * Classification of a detected Next.js major version against supported majors.
+ */
 export type NextVersionSupport = "supported" | "below" | "above" | "unknown"
 
+/**
+ * Policy action chosen after classifying the Next.js version.
+ */
 export type NextVersionAction = "continue" | "upgrade" | "allow" | "ask-upgrade" | "ask-newer"
 
+/**
+ * Lightweight hints parsed from a next.config.* source file.
+ */
 export interface NextConfigHints {
   pageExtensions: string[]
   distDir?: string
@@ -64,6 +73,9 @@ export interface NextConfigHints {
   hasExperimentalTurbopack: boolean
 }
 
+/**
+ * Detected App Router vs Pages Router layout for a Next.js project.
+ */
 export interface NextRouterLayout {
   appDir?: "app" | "src/app"
   pagesDir?: "pages" | "src/pages"
@@ -76,6 +88,9 @@ export interface NextRouterLayout {
   shadowedPagesDir: boolean
 }
 
+/**
+ * Discovered Next.js application under the scan root.
+ */
 export interface NextAppProject {
   rootDir: string
   relativeRoot: string
@@ -92,6 +107,9 @@ export interface NextAppProject {
   warnings: string[]
 }
 
+/**
+ * Planned file paths and flags for injecting integrations into a Next app.
+ */
 export interface NextInjectionPlan {
   apps: NextAppProject[]
   roots: string[]

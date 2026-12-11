@@ -7,6 +7,9 @@ import { fetchJson } from "./http.js"
 
 const CLOUDFLARE_API = "https://api.cloudflare.com/client/v4"
 
+/**
+ * Cloudflare dashboard URL for creating an API token with DNS edit scope.
+ */
 export const CLOUDFLARE_TOKEN_CREATE_URL =
   "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys="
   + encodeURIComponent(
@@ -18,12 +21,18 @@ export const CLOUDFLARE_TOKEN_CREATE_URL =
   + "&name="
   + encodeURIComponent("bootstrap-cli-brevo-dns")
 
+/**
+ * DNS record to create or update via the Cloudflare API.
+ */
 export interface DnsRecordInput {
   type: string
   hostName: string
   value: string
 }
 
+/**
+ * Summary of Cloudflare DNS upsert operations for a domain.
+ */
 export interface CloudflareDnsApplyResult {
   applied: boolean
   zoneId?: string
@@ -63,6 +72,11 @@ function cfHeaders(token: string): Record<string, string> {
   }
 }
 
+/**
+ * Opens a URL in the system default browser (best effort).
+ *
+ * @param url - Absolute http(s) URL to open.
+ */
 export function openBrowser(url: string): void {
   const platform = process.platform
   if (platform === "darwin") {
@@ -90,6 +104,11 @@ export function cloudflareRecordName(hostName: string, domain: string): string {
   return `${host}.${domain}`
 }
 
+/**
+ * Strips surrounding quotes and whitespace from TXT record content.
+ *
+ * @param value - Raw TXT content from Cloudflare or Brevo.
+ */
 export function normalizeTxtContent(value: string): string {
   return value.trim().replace(/^"+|"+$/g, "")
 }
@@ -102,6 +121,11 @@ export function quoteTxtContent(value: string): string {
   return `"${inner}"`
 }
 
+/**
+ * Normalizes a CNAME target by trimming and removing a trailing dot.
+ *
+ * @param value - Raw CNAME target hostname.
+ */
 export function normalizeCnameTarget(value: string): string {
   return value.trim().replace(/\.$/, "")
 }
@@ -167,6 +191,12 @@ async function cfRequest<T>(
   return options.schema.parse(envelope.result)
 }
 
+/**
+ * Verifies a Cloudflare API token via the tokens/verify endpoint.
+ *
+ * @param token - Cloudflare API token.
+ * @throws When the token is invalid or the API request fails.
+ */
 export async function verifyCloudflareToken(token: string): Promise<void> {
   await cfRequest(
     `${CLOUDFLARE_API}/user/tokens/verify`,
@@ -175,6 +205,13 @@ export async function verifyCloudflareToken(token: string): Promise<void> {
   )
 }
 
+/**
+ * Resolves the Cloudflare zone id for a domain or its registrable parent.
+ *
+ * @param token - Cloudflare API token.
+ * @param domain - Apex or hostname to look up.
+ * @returns Zone id when found.
+ */
 export async function findCloudflareZoneId(
   token: string,
   domain: string,
@@ -198,6 +235,14 @@ export async function findCloudflareZoneId(
   return undefined
 }
 
+/**
+ * Creates or updates DNS records in the Cloudflare zone for a domain.
+ *
+ * @param token - Cloudflare API token with Zone:Read and DNS:Edit.
+ * @param domain - Zone domain name.
+ * @param records - Records to upsert.
+ * @returns Summary of created, updated, and unchanged records.
+ */
 export async function upsertCloudflareDnsRecords(
   token: string,
   domain: string,

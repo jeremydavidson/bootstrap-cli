@@ -1,5 +1,8 @@
 import { z } from "zod"
 
+/**
+ * Zod schema for high-level service categories used by adapters.
+ */
 export const ServiceCategorySchema = z.enum([
   "observability",
   "email",
@@ -9,8 +12,14 @@ export const ServiceCategorySchema = z.enum([
   "uptime",
 ])
 
+/**
+ * Category label for a third-party integration adapter.
+ */
 export type ServiceCategory = z.infer<typeof ServiceCategorySchema>
 
+/**
+ * Zod schema for supported service identifiers in bootstrap.config.json.
+ */
 export const ServiceIdSchema = z.enum([
   "sentry",
   "posthog",
@@ -25,6 +34,9 @@ export const ServiceIdSchema = z.enum([
   "otlp",
 ])
 
+/**
+ * Stable identifier for a supported vendor integration.
+ */
 export type ServiceId = z.infer<typeof ServiceIdSchema>
 
 const E164PhoneSchema = z.string().regex(
@@ -32,6 +44,9 @@ const E164PhoneSchema = z.string().regex(
   "Use E.164 format like +15551234567",
 )
 
+/**
+ * Zod schema for Sentry project provisioning options.
+ */
 export const SentryServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   mode: z.enum(["create", "existing"]).default("create"),
@@ -41,8 +56,15 @@ export const SentryServiceConfigSchema = z.object({
   projectSlug: z.string().min(1).optional(),
   platform: z.enum(["javascript-nextjs", "javascript", "node"]).default("javascript-nextjs"),
 })
+
+/**
+ * Sentry service settings from bootstrap.config.json.
+ */
 export type SentryServiceConfig = z.infer<typeof SentryServiceConfigSchema>
 
+/**
+ * Zod schema for PostHog project provisioning options.
+ */
 export const PostHogServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   mode: z.enum(["create", "existing"]).default("create"),
@@ -50,16 +72,30 @@ export const PostHogServiceConfigSchema = z.object({
   existingProjectId: z.union([z.string(), z.number()]).optional(),
   host: z.string().url().default("https://us.i.posthog.com"),
 })
+
+/**
+ * PostHog service settings from bootstrap.config.json.
+ */
 export type PostHogServiceConfig = z.infer<typeof PostHogServiceConfigSchema>
 
+/**
+ * Zod schema for Resend domain and API key options.
+ */
 export const ResendServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   domain: z.string().min(1),
   apiKeyName: z.string().min(1).default("bootstrap-cli"),
   testEmail: z.string().email().optional(),
 })
+
+/**
+ * Resend service settings from bootstrap.config.json.
+ */
 export type ResendServiceConfig = z.infer<typeof ResendServiceConfigSchema>
 
+/**
+ * Zod schema for Brevo domain, sender, and Cloudflare DNS options.
+ */
 export const BrevoServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   mode: z.enum(["create", "existing"]).default("create"),
@@ -72,8 +108,15 @@ export const BrevoServiceConfigSchema = z.object({
   cloudflareApiToken: z.string().min(1).optional(),
   brandedSubdomain: z.string().optional(),
 })
+
+/**
+ * Brevo service settings from bootstrap.config.json.
+ */
 export type BrevoServiceConfig = z.infer<typeof BrevoServiceConfigSchema>
 
+/**
+ * Zod schema for Twilio account and phone number options.
+ */
 export const TwilioServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   mode: z.enum(["create", "existing"]).default("existing"),
@@ -84,8 +127,15 @@ export const TwilioServiceConfigSchema = z.object({
   friendlyName: z.string().min(1).default("bootstrap-cli"),
   testPhone: E164PhoneSchema.optional(),
 })
+
+/**
+ * Twilio service settings from bootstrap.config.json.
+ */
 export type TwilioServiceConfig = z.infer<typeof TwilioServiceConfigSchema>
 
+/**
+ * Zod schema for Telnyx messaging profile and phone number options.
+ */
 export const TelnyxServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   mode: z.enum(["create", "existing"]).default("existing"),
@@ -96,8 +146,15 @@ export const TelnyxServiceConfigSchema = z.object({
   messagingProfileId: z.string().min(1).optional(),
   testPhone: E164PhoneSchema.optional(),
 })
+
+/**
+ * Telnyx service settings from bootstrap.config.json.
+ */
 export type TelnyxServiceConfig = z.infer<typeof TelnyxServiceConfigSchema>
 
+/**
+ * Zod schema for Better Stack uptime monitor and app options.
+ */
 export const BetterStackServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   monitorUrl: z.string().url(),
@@ -107,8 +164,15 @@ export const BetterStackServiceConfigSchema = z.object({
   teamName: z.string().min(1).optional(),
   dataRegion: z.enum(["us_west", "germany", "singapore"]).default("germany"),
 })
+
+/**
+ * Better Stack service settings from bootstrap.config.json.
+ */
 export type BetterStackServiceConfig = z.infer<typeof BetterStackServiceConfigSchema>
 
+/**
+ * Zod schema for Turso organization and database options.
+ */
 export const TursoServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   orgSlug: z.string().min(1),
@@ -116,16 +180,29 @@ export const TursoServiceConfigSchema = z.object({
   group: z.string().min(1).default("default"),
   location: z.string().min(1).default("aws-us-east-1"),
 })
+
+/**
+ * Turso service settings from bootstrap.config.json.
+ */
 export type TursoServiceConfig = z.infer<typeof TursoServiceConfigSchema>
 
+/**
+ * Zod schema for OpenTelemetry deployment environment labels.
+ */
 export const DeploymentEnvironmentSchema = z.enum([
   "development",
   "preview",
   "production",
 ])
 
+/**
+ * Deployment environment label written into OTel resource attributes.
+ */
 export type DeploymentEnvironment = z.infer<typeof DeploymentEnvironmentSchema>
 
+/**
+ * Zod schema for shared OpenTelemetry signal and resource options.
+ */
 export const OtelSignalsConfigSchema = z.object({
   serviceName: z.string().min(1).default("next-app"),
   serviceNamespace: z.string().min(1).optional(),
@@ -135,8 +212,14 @@ export const OtelSignalsConfigSchema = z.object({
   captureConsoleLogs: z.boolean().default(true),
 })
 
+/**
+ * Shared OpenTelemetry signal toggles and service identity fields.
+ */
 export type OtelSignalsConfig = z.infer<typeof OtelSignalsConfigSchema>
 
+/**
+ * Zod schema for Grafana Cloud stack options plus shared OTel signals.
+ */
 export const GrafanaServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   mode: z.enum(["create", "existing"]).default("existing"),
@@ -145,6 +228,14 @@ export const GrafanaServiceConfigSchema = z.object({
   region: z.string().min(1).default("us"),
 }).merge(OtelSignalsConfigSchema)
 
+/**
+ * Grafana Cloud service settings from bootstrap.config.json.
+ */
+export type GrafanaServiceConfig = z.infer<typeof GrafanaServiceConfigSchema>
+
+/**
+ * Zod schema for New Relic account options plus shared OTel signals.
+ */
 export const NewRelicServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   mode: z.enum(["create", "existing"]).default("existing"),
@@ -152,14 +243,28 @@ export const NewRelicServiceConfigSchema = z.object({
   region: z.enum(["us", "eu", "jp"]).default("us"),
 }).merge(OtelSignalsConfigSchema)
 
+/**
+ * New Relic service settings from bootstrap.config.json.
+ */
+export type NewRelicServiceConfig = z.infer<typeof NewRelicServiceConfigSchema>
+
+/**
+ * Zod schema for a generic OTLP/HTTP collector endpoint plus shared OTel signals.
+ */
 export const OtlpServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   endpoint: z.string().url(),
   headers: z.record(z.string()).default({}),
 }).merge(OtelSignalsConfigSchema)
 
+/**
+ * Generic OTLP service settings from bootstrap.config.json.
+ */
 export type OtlpServiceConfig = z.infer<typeof OtlpServiceConfigSchema>
 
+/**
+ * Zod schema for optional per-service master API tokens.
+ */
 export const MasterTokensSchema = z.object({
   sentry: z.string().min(1).optional(),
   posthog: z.string().min(1).optional(),
@@ -174,8 +279,14 @@ export const MasterTokensSchema = z.object({
   otlp: z.string().min(1).optional(),
 })
 
+/**
+ * Optional master tokens keyed by service id.
+ */
 export type MasterTokens = z.infer<typeof MasterTokensSchema>
 
+/**
+ * Zod schema for the services block of bootstrap.config.json.
+ */
 export const ServicesConfigSchema = z.object({
   sentry: SentryServiceConfigSchema.optional(),
   posthog: PostHogServiceConfigSchema.optional(),
@@ -190,8 +301,14 @@ export const ServicesConfigSchema = z.object({
   otlp: OtlpServiceConfigSchema.optional(),
 })
 
+/**
+ * Per-service configuration map used by the runner.
+ */
 export type ServicesConfig = z.infer<typeof ServicesConfigSchema>
 
+/**
+ * Zod schema for the full bootstrap.config.json document.
+ */
 export const BootstrapConfigSchema = z.object({
   targetDir: z.string().min(1),
   services: ServicesConfigSchema,
@@ -208,23 +325,45 @@ export const BootstrapConfigSchema = z.object({
   }).default({}),
 })
 
+/**
+ * Parsed bootstrap configuration for a CLI run.
+ */
 export type BootstrapConfig = z.infer<typeof BootstrapConfigSchema>
 
+/**
+ * Zod schema for adapter validation outcomes.
+ */
 export const ValidationResultSchema = z.object({
   success: z.boolean(),
   details: z.string(),
 })
 
+/**
+ * Result returned by an adapter's validate stage.
+ */
 export type ValidationResult = z.infer<typeof ValidationResultSchema>
 
+/**
+ * Zod schema for post-run walkthrough dashboard payloads.
+ */
 export const WalkthroughDataSchema = z.object({
   resourceName: z.string(),
   dashboardUrl: z.string().url(),
   liveStatus: z.record(z.unknown()),
 })
 
+/**
+ * Live resource summary shown in the terminal walkthrough.
+ */
 export type WalkthroughData = z.infer<typeof WalkthroughDataSchema>
 
+/**
+ * Parses and validates an unknown value as BootstrapConfig.
+ *
+ * @param input - Raw config object, typically from JSON.parse.
+ * @returns Validated bootstrap configuration.
+ * @throws {z.ZodError} When the input does not match BootstrapConfigSchema.
+ */
 export function parseBootstrapConfig(input: unknown): BootstrapConfig {
   return BootstrapConfigSchema.parse(input)
 }

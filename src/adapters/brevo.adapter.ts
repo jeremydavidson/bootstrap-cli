@@ -17,14 +17,26 @@ import { fetchJson, HttpError } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { PromptOptionsContext, ServiceAdapter } from "./base.js"
 
+/**
+ * Brevo dashboard URL for managing authorised API client IPs.
+ */
 export const BREVO_AUTHORIZED_IPS_URL = "https://app.brevo.com/security/authorised_ips"
 
 const BREVO_UNRECOGNIZED_IP_RE = /unrecogni[sz]ed\s+IP\s+address(?:\s+(\d{1,3}(?:\.\d{1,3}){3}))?/i
 
+/**
+ * Zod schema for interactive/runtime config used by the Brevo transactional email adapter.
+ */
 export const BrevoAdapterConfigSchema = BrevoServiceConfigSchema
 
+/**
+ * Runtime configuration for the Brevo transactional email adapter.
+ */
 export type BrevoAdapterConfig = BrevoServiceConfig
 
+/**
+ * DNS record required to authenticate a Brevo sending domain.
+ */
 export interface BrevoDnsRecord {
   type: string
   hostName: string
@@ -83,6 +95,9 @@ function normalizeDnsHost(hostName: string, domain: string): string {
   return withoutTrailingDot.replace(/\.$/, "") || "@"
 }
 
+/**
+ * Secrets and resource ids produced by Brevo transactional email provisioning.
+ */
 export interface BrevoSecrets {
   apiKey: string
   domainId: string
@@ -335,6 +350,12 @@ export function buildBrevoBrandingRecords(
   ]
 }
 
+/**
+ * Chooses the branded subdomain prefix from config or from-email local part.
+ *
+ * @param config - Brevo config fields used to derive branding.
+ * @returns Subdomain label without the apex domain.
+ */
 export function resolveBrandedSubdomain(config: {
   brandedSubdomain?: string
   fromEmail?: string
@@ -388,11 +409,22 @@ export function isBrevoUnrecognizedIpError(error: unknown): boolean {
   return BREVO_UNRECOGNIZED_IP_RE.test(errorText(error))
 }
 
+/**
+ * Extracts a blocked client IP from a Brevo authorised-IP error message.
+ *
+ * @param error - Thrown HTTP or Error value from the Brevo API.
+ * @returns IPv4 string when present.
+ */
 export function extractBrevoBlockedIp(error: unknown): string | undefined {
   const match = errorText(error).match(BREVO_UNRECOGNIZED_IP_RE)
   return match?.[1]
 }
 
+/**
+ * Returns true when an error indicates Brevo API authentication failure.
+ *
+ * @param error - Unknown thrown value.
+ */
 export function isBrevoAuthError(error: unknown): boolean {
   if (error instanceof HttpError) {
     return error.status === 401
@@ -1321,4 +1353,7 @@ Config snapshot: \`config/brevo-domain.json\`
   }
 }
 
+/**
+ * Registered ServiceAdapter for Brevo transactional email.
+ */
 export const brevoAdapter = new BrevoAdapter()

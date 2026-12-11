@@ -8,6 +8,9 @@ import { logger } from "../ui/logger.js"
 import { writeBoilerplate } from "./ast.js"
 import { resolveNextRouterLayout } from "./next-app.js"
 
+/**
+ * Default display order for platforms in startup connectivity checks.
+ */
 export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
   "sentry",
   "posthog",
@@ -21,6 +24,9 @@ export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
   "newrelic",
 ]
 
+/**
+ * Resolved paths for injecting Next.js instrumentation and startup modules.
+ */
 export interface StartupPathLayout {
   libDir: string
   instrumentationFile: string

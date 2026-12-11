@@ -12,3 +12,7 @@ configuration containing tokens.
 
 The CLI does not send credentials to Jeremy Davidson or this repository. Tokens
 are sent only to the vendor API required by the selected adapter.
+
+For the security model and adapter boundaries, see the
+[Mintlify security guide](https://bootstrap-cli.mintlify.app/security) and the
+[TypeDoc API reference](https://jeremydavidson.github.io/bootstrap-cli/).

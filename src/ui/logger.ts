@@ -26,6 +26,9 @@ export function maskSecrets(message: string): string {
   return masked
 }
 
+/**
+ * Console logger that masks secrets before printing.
+ */
 export const logger = {
   info(message: string): void {
     console.log(pc.cyan("ℹ"), maskSecrets(message))

@@ -18,8 +18,14 @@ import {
 } from "../engine/otel.js"
 import type { ServiceAdapter } from "./base.js"
 
+/**
+ * Zod schema for interactive/runtime config used by the generic OTLP/HTTP collector adapter.
+ */
 export const OtlpAdapterConfigSchema = OtlpServiceConfigSchema
 
+/**
+ * Runtime configuration for the generic OTLP/HTTP collector adapter.
+ */
 export type OtlpAdapterConfig = OtlpServiceConfig
 
 const OtlpSecretsSchema = z.object({
@@ -28,6 +34,9 @@ const OtlpSecretsSchema = z.object({
   serviceName: z.string().min(1),
 })
 
+/**
+ * Secrets and resource ids produced by generic OTLP/HTTP collector provisioning.
+ */
 export type OtlpSecrets = z.infer<typeof OtlpSecretsSchema>
 
 function headersForConfig(config: OtlpAdapterConfig, token: string): string {
@@ -38,6 +47,9 @@ function headersForConfig(config: OtlpAdapterConfig, token: string): string {
   return encodeOtlpHeaders(headers)
 }
 
+/**
+ * Registered ServiceAdapter for generic OTLP/HTTP collector.
+ */
 export const otlpAdapter: ServiceAdapter<OtlpAdapterConfig, OtlpSecrets> = {
   id: "otlp",
   name: "Generic OTLP/HTTP",

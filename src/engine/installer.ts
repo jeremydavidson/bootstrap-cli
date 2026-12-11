@@ -4,6 +4,9 @@ import { dirname, join, resolve } from "node:path"
 
 import { logger } from "../ui/logger.js"
 
+/**
+ * Supported Node package managers detected from lockfiles.
+ */
 export type PackageManager = "pnpm" | "npm" | "yarn" | "bun"
 
 const LOCKFILE_MAP: Array<{ file: string; manager: PackageManager }> = [

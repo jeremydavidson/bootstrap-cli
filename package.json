@@ -12,6 +12,7 @@
     "build": "tsup",
     "dev": "tsx src/index.ts",
     "docs:api": "typedoc",
+    "docs:api:check": "typedoc --treatWarningsAsErrors",
     "lint:fix": "eslint . --ext .ts --fix",
     "lint": "eslint . --ext .ts",
     "prepublishOnly": "yarn build",
@@ -40,7 +41,6 @@
     "tsup": "^8.4.0",
     "tsx": "^4.19.3",
     "typedoc": "^0.28.14",
-    "typedoc-plugin-markdown": "^4.9.0",
     "typescript": "^5.8.3",
     "typescript-eslint": "^8.31.0",
     "vitest": "^3.1.2"

@@ -5,6 +5,9 @@ import { writeBoilerplate } from "./ast.js"
 import { readEnvFile, resolveEnvPath, upsertEnvVars } from "./env.js"
 import { resolveStartupPathLayout } from "./startup-checks.js"
 
+/**
+ * npm packages required by the shared OpenTelemetry injection module.
+ */
 export const OTEL_PACKAGES = [
   "@opentelemetry/api",
   "@opentelemetry/api-logs",
@@ -20,10 +23,19 @@ export const OTEL_PACKAGES = [
   "@vercel/otel",
 ]
 
+/**
+ * New Relic data center region for OTLP and NerdGraph endpoints.
+ */
 export type NewRelicRegion = "us" | "eu" | "jp"
 
+/**
+ * OTLP signal kinds posted during validation.
+ */
 export type OtlpSignal = "traces" | "logs" | "metrics"
 
+/**
+ * Options for writing shared OTLP environment variables into the target app.
+ */
 export interface SyncSharedOtlpEnvOptions {
   serviceName: string
   serviceNamespace: string
@@ -346,6 +358,9 @@ export function buildOtlpJsonMetric(
   })
 }
 
+/**
+ * Outcome of posting a single OTLP/HTTP JSON payload.
+ */
 export interface OtlpPostResult {
   ok: boolean
   status: number

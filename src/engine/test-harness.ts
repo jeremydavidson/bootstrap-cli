@@ -11,6 +11,9 @@ import {
 
 export { HARNESS_PLATFORM_IDS } from "./test-harness-sources.js"
 
+/**
+ * Regex matching vendor SDK imports that must not appear in harness pages.
+ */
 export const HARNESS_FORBIDDEN_IMPORT_RE =
   /from ["'](@sentry\/nextjs|@sentry\/[^"']+|posthog-js|posthog-node|@logtail\/next|@getbrevo\/brevo|resend|twilio|telnyx|@libsql\/client|@vercel\/otel|@opentelemetry\/[^"']+)["']/
 

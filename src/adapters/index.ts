@@ -26,16 +26,36 @@ const ADAPTERS = {
   otlp: otlpAdapter,
 } as const satisfies Record<ServiceId, AnyServiceAdapter>
 
+/**
+ * Map of service id to its registered adapter instance.
+ */
 export type AdapterRegistry = typeof ADAPTERS
 
+/**
+ * Returns the adapter registered for a service id.
+ *
+ * @param id - Supported service identifier.
+ * @returns Adapter implementing the shared ServiceAdapter contract.
+ */
 export function getAdapter(id: ServiceId): AnyServiceAdapter {
   return ADAPTERS[id]
 }
 
+/**
+ * Lists every registered service adapter.
+ *
+ * @returns Adapter instances in registry order.
+ */
 export function listAdapters(): AnyServiceAdapter[] {
   return Object.values(ADAPTERS)
 }
 
+/**
+ * Filters service ids that are present and not explicitly disabled.
+ *
+ * @param services - Partial services block from bootstrap config.
+ * @returns Enabled service identifiers.
+ */
 export function getEnabledServiceIds(
   services: Partial<Record<ServiceId, { enabled?: boolean } | undefined>>,
 ): ServiceId[] {
@@ -45,4 +65,7 @@ export function getEnabledServiceIds(
   })
 }
 
+/**
+ * Registry of all built-in service adapters keyed by {@link ServiceId}.
+ */
 export { ADAPTERS }

@@ -211,6 +211,18 @@ bootstrap-cli --config ./bootstrap.config.json --non-interactive --upgrade-next
 - **Better Stack / Next config**: `withBetterStack` wrapping supports ESM `export default` and CommonJS `module.exports` (`next.config.js`, `.mjs`, `.ts`, and `.mts`). The CLI wraps the file Next.js actually loads.
 - Better Stack's JS tag and `@sentry/nextjs` both instrument the browser. If session replay or error capture collides, keep one frontend SDK.
 
+## Documentation
+
+- Guides and architecture: [Mintlify docs](https://bootstrap-cli.mintlify.app/)
+- TypeScript API reference (TypeDoc): [jeremydavidson.github.io/bootstrap-cli](https://jeremydavidson.github.io/bootstrap-cli/)
+
+The API site is generated from TSDoc in `src/` and published to the `docs` branch
+by GitHub Actions on pushes to `main`. Locally:
+
+```bash
+yarn docs:api
+```
+
 ## Development
 
 ```bash
@@ -219,6 +231,7 @@ yarn typecheck
 yarn test
 yarn test:coverage
 yarn build
+yarn docs:api
 ```
 
 ## Limitations
@@ -230,5 +243,7 @@ yarn build
   affect provisioning.
 - Authentication providers are not currently included.
 
-See the [Mintlify documentation](https://bootstrap-cli.mintlify.app/)
-for the architecture, security model, and provider-specific details.
+See the [Mintlify documentation](https://bootstrap-cli.mintlify.app/) for the
+architecture, security model, and provider-specific details, and the
+[TypeDoc API reference](https://jeremydavidson.github.io/bootstrap-cli/) for
+module-level symbols.

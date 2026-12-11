@@ -12,10 +12,19 @@ import { fetchJson } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
+/**
+ * Zod schema for interactive/runtime config used by the Resend transactional email adapter.
+ */
 export const ResendAdapterConfigSchema = ResendServiceConfigSchema
 
+/**
+ * Runtime configuration for the Resend transactional email adapter.
+ */
 export type ResendAdapterConfig = ResendServiceConfig
 
+/**
+ * Secrets and resource ids produced by Resend transactional email provisioning.
+ */
 export interface ResendSecrets {
   apiKey: string
   domainId: string
@@ -35,6 +44,9 @@ const ResendApiKeySchema = z.object({
   name: z.string().optional(),
 })
 
+/**
+ * Adapter implementation for Resend transactional email.
+ */
 export class ResendAdapter
 implements ServiceAdapter<ResendAdapterConfig, ResendSecrets> {
   readonly id = "resend"
@@ -216,4 +228,7 @@ export async function sendBootstrapEmail(to: string): Promise<void> {
   }
 }
 
+/**
+ * Registered ServiceAdapter for Resend transactional email.
+ */
 export const resendAdapter = new ResendAdapter()

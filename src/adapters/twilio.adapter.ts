@@ -15,10 +15,19 @@ import type { ServiceAdapter } from "./base.js"
 const E164_RE = /^\+[1-9]\d{7,14}$/
 const ACCOUNT_SID_RE = /^AC[0-9a-fA-F]{32}$/
 
+/**
+ * Zod schema for interactive/runtime config used by the Twilio SMS adapter.
+ */
 export const TwilioAdapterConfigSchema = TwilioServiceConfigSchema
 
+/**
+ * Runtime configuration for the Twilio SMS adapter.
+ */
 export type TwilioAdapterConfig = TwilioServiceConfig
 
+/**
+ * Secrets and resource ids produced by Twilio SMS provisioning.
+ */
 export interface TwilioSecrets {
   accountSid: string
   authToken: string
@@ -173,6 +182,9 @@ async function purchasePhoneNumber(
   )
 }
 
+/**
+ * Adapter implementation for Twilio SMS.
+ */
 export class TwilioAdapter
 implements ServiceAdapter<TwilioAdapterConfig, TwilioSecrets> {
   readonly id = "twilio"
@@ -458,4 +470,7 @@ export async function sendBootstrapSms(to: string, body?: string): Promise<strin
   }
 }
 
+/**
+ * Registered ServiceAdapter for Twilio SMS.
+ */
 export const twilioAdapter = new TwilioAdapter()

@@ -77,10 +77,19 @@ export function parseAvailableBetterStackRegions(message: string): string[] {
     .filter((name): name is string => Boolean(name))
 }
 
+/**
+ * Zod schema for interactive/runtime config used by the Better Stack uptime and logging adapter.
+ */
 export const BetterStackAdapterConfigSchema = BetterStackServiceConfigSchema
 
+/**
+ * Runtime configuration for the Better Stack uptime and logging adapter.
+ */
 export type BetterStackAdapterConfig = BetterStackServiceConfig
 
+/**
+ * Secrets and resource ids produced by Better Stack uptime and logging provisioning.
+ */
 export interface BetterStackSecrets {
   monitorId: string
   monitorUrl: string
@@ -152,6 +161,9 @@ function teamQuery(teamName: string | undefined): string {
   return `?team_name=${encodeURIComponent(teamName)}`
 }
 
+/**
+ * Adapter implementation for Better Stack uptime and logging.
+ */
 export class BetterStackAdapter implements ServiceAdapter<BetterStackAdapterConfig, BetterStackSecrets> {
   readonly id = "betterstack"
   readonly name = "Better Stack"
@@ -721,6 +733,9 @@ export const betterStackErrors = {
   }
 }
 
+/**
+ * Registered ServiceAdapter for Better Stack uptime and logging.
+ */
 export const betterstackAdapter = new BetterStackAdapter()
 
 function needsTeamName(error: unknown): boolean {

@@ -16,10 +16,19 @@ import { fetchJson, HttpError } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
+/**
+ * Zod schema for interactive/runtime config used by the Sentry error monitoring adapter.
+ */
 export const SentryAdapterConfigSchema = SentryServiceConfigSchema
 
+/**
+ * Runtime configuration for the Sentry error monitoring adapter.
+ */
 export type SentryAdapterConfig = SentryServiceConfig
 
+/**
+ * Secrets and resource ids produced by Sentry error monitoring provisioning.
+ */
 export interface SentrySecrets {
   dsn: string
   projectId: string
@@ -177,6 +186,9 @@ interface SentryApiContext {
   orgSlug: string
 }
 
+/**
+ * Adapter implementation for Sentry error monitoring.
+ */
 export class SentryAdapter implements ServiceAdapter<SentryAdapterConfig, SentrySecrets> {
   readonly id = "sentry"
   readonly name = "Sentry"
@@ -728,4 +740,7 @@ export function buildSentryTestEnvelope(dsn: string): string {
   return `${header}\n${itemHeader}\n${payload}`
 }
 
+/**
+ * Registered ServiceAdapter for Sentry error monitoring.
+ */
 export const sentryAdapter = new SentryAdapter()

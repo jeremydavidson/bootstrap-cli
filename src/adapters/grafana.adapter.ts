@@ -20,10 +20,19 @@ import {
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
+/**
+ * Zod schema for interactive/runtime config used by the Grafana Cloud OpenTelemetry adapter.
+ */
 export const GrafanaAdapterConfigSchema = GrafanaServiceConfigSchema
 
+/**
+ * Runtime configuration for the Grafana Cloud OpenTelemetry adapter.
+ */
 export type GrafanaAdapterConfig = z.infer<typeof GrafanaAdapterConfigSchema>
 
+/**
+ * Secrets and resource ids produced by Grafana Cloud OpenTelemetry provisioning.
+ */
 export interface GrafanaSecrets {
   orgSlug: string
   stackSlug: string
@@ -220,6 +229,9 @@ async function createAccessPolicyToken(
   return created.token
 }
 
+/**
+ * Adapter implementation for Grafana Cloud OpenTelemetry.
+ */
 export class GrafanaAdapter
 implements ServiceAdapter<GrafanaAdapterConfig, GrafanaSecrets> {
   readonly id = "grafana"
@@ -396,4 +408,7 @@ implements ServiceAdapter<GrafanaAdapterConfig, GrafanaSecrets> {
   }
 }
 
+/**
+ * Registered ServiceAdapter for Grafana Cloud OpenTelemetry.
+ */
 export const grafanaAdapter = new GrafanaAdapter()

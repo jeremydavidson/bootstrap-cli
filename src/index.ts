@@ -500,6 +500,11 @@ async function maybeSaveConfig(
   console.log("")
 }
 
+/**
+ * CLI entrypoint: parses argv, loads config, and runs the bootstrap runner.
+ *
+ * @param argv - Process argv including node and script path; defaults to process.argv.
+ */
 export async function main(argv = process.argv): Promise<void> {
   const program = new Command()
 

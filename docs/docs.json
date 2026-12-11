@@ -48,6 +48,32 @@
         "group": "API reference",
         "pages": ["reference"]
       }
-    ]
+    ],
+    "global": {
+      "anchors": [
+        {
+          "anchor": "TypeDoc API",
+          "icon": "code",
+          "href": "https://jeremydavidson.github.io/bootstrap-cli/"
+        },
+        {
+          "anchor": "GitHub",
+          "icon": "github",
+          "href": "https://github.com/jeremydavidson/bootstrap-cli"
+        }
+      ]
+    }
+  },
+  "navbar": {
+    "links": [
+      {
+        "label": "API",
+        "href": "https://jeremydavidson.github.io/bootstrap-cli/"
+      }
+    ],
+    "primary": {
+      "type": "github",
+      "href": "https://github.com/jeremydavidson/bootstrap-cli"
+    }
   }
 }

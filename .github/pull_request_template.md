@@ -8,6 +8,7 @@
 - [ ] `yarn typecheck`
 - [ ] `yarn test:coverage`
 - [ ] `yarn build`
+- [ ] `yarn docs:api` (when changing exported APIs or TSDoc)
 
 ## Risk and compatibility
 

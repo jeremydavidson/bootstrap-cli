@@ -21,10 +21,19 @@ import {
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
+/**
+ * Zod schema for interactive/runtime config used by the New Relic OpenTelemetry adapter.
+ */
 export const NewRelicAdapterConfigSchema = NewRelicServiceConfigSchema
 
+/**
+ * Runtime configuration for the New Relic OpenTelemetry adapter.
+ */
 export type NewRelicAdapterConfig = z.infer<typeof NewRelicAdapterConfigSchema>
 
+/**
+ * Secrets and resource ids produced by New Relic OpenTelemetry provisioning.
+ */
 export interface NewRelicSecrets {
   accountId: number
   region: NewRelicAdapterConfig["region"]
@@ -120,6 +129,9 @@ async function createIngestLicenseKey(
   }
 }
 
+/**
+ * Adapter implementation for New Relic OpenTelemetry.
+ */
 export class NewRelicAdapter
 implements ServiceAdapter<NewRelicAdapterConfig, NewRelicSecrets> {
   readonly id = "newrelic"
@@ -279,4 +291,7 @@ implements ServiceAdapter<NewRelicAdapterConfig, NewRelicSecrets> {
   }
 }
 
+/**
+ * Registered ServiceAdapter for New Relic OpenTelemetry.
+ */
 export const newrelicAdapter = new NewRelicAdapter()

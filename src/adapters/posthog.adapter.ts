@@ -17,10 +17,19 @@ import { fetchJson, HttpError } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
+/**
+ * Zod schema for interactive/runtime config used by the PostHog product analytics adapter.
+ */
 export const PostHogAdapterConfigSchema = PostHogServiceConfigSchema
 
+/**
+ * Runtime configuration for the PostHog product analytics adapter.
+ */
 export type PostHogAdapterConfig = PostHogServiceConfig
 
+/**
+ * Secrets and resource ids produced by PostHog product analytics provisioning.
+ */
 export interface PostHogSecrets {
   apiKey: string
   projectId: string
@@ -67,6 +76,9 @@ function enrichPostHogError(error: unknown): Error {
   return error
 }
 
+/**
+ * Adapter implementation for PostHog product analytics.
+ */
 export class PostHogAdapter
 implements ServiceAdapter<PostHogAdapterConfig, PostHogSecrets> {
   readonly id = "posthog"
@@ -428,4 +440,7 @@ export function PostHogProvider({ children }: { children: ReactNode }) {
   }
 }
 
+/**
+ * Registered ServiceAdapter for PostHog product analytics.
+ */
 export const posthogAdapter = new PostHogAdapter()

@@ -48,4 +48,7 @@ export interface ServiceAdapter<TConfig, TSecrets> {
   getWalkthroughData(secrets: TSecrets, config: TConfig): Promise<WalkthroughData>
 }
 
+/**
+ * Type-erased ServiceAdapter used by the registry and runner.
+ */
 export type AnyServiceAdapter = ServiceAdapter<unknown, unknown>

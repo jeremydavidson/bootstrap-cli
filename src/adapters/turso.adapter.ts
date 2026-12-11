@@ -12,10 +12,19 @@ import { fetchJson } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
 import type { ServiceAdapter } from "./base.js"
 
+/**
+ * Zod schema for interactive/runtime config used by the Turso / libSQL database adapter.
+ */
 export const TursoAdapterConfigSchema = TursoServiceConfigSchema
 
+/**
+ * Runtime configuration for the Turso / libSQL database adapter.
+ */
 export type TursoAdapterConfig = TursoServiceConfig
 
+/**
+ * Secrets and resource ids produced by Turso / libSQL database provisioning.
+ */
 export interface TursoSecrets {
   databaseName: string
   orgSlug: string
@@ -43,6 +52,9 @@ const TursoTokenSchema = z.object({
   token: z.string().optional(),
 }).passthrough()
 
+/**
+ * Adapter implementation for Turso / libSQL database.
+ */
 export class TursoAdapter
 implements ServiceAdapter<TursoAdapterConfig, TursoSecrets> {
   readonly id = "turso"
@@ -231,4 +243,7 @@ export const turso = createClient({
   }
 }
 
+/**
+ * Registered ServiceAdapter for Turso / libSQL database.
+ */
 export const tursoAdapter = new TursoAdapter()

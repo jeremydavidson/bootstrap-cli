@@ -2,6 +2,9 @@ import { buildTestHarnessApiSource } from "./test-harness-api-source.js"
 
 export { buildTestHarnessApiSource }
 
+/**
+ * Ordered platform ids rendered by the /platform-lab test harness.
+ */
 export const HARNESS_PLATFORM_IDS = [
   "sentry",
   "posthog",
@@ -15,6 +18,9 @@ export const HARNESS_PLATFORM_IDS = [
   "newrelic",
 ] as const
 
+/**
+ * Platform id supported by the injected test harness pages.
+ */
 export type HarnessPlatformId = (typeof HARNESS_PLATFORM_IDS)[number]
 
 /**

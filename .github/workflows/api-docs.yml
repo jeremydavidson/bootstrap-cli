@@ -1,0 +1,53 @@
+name: API Docs
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "typedoc.json"
+      - "tsconfig.json"
+      - "tsconfig.*.json"
+      - "package.json"
+      - "yarn.lock"
+      - ".github/workflows/api-docs.yml"
+  pull_request:
+    paths:
+      - "src/**"
+      - "typedoc.json"
+      - "tsconfig.json"
+      - "tsconfig.*.json"
+      - "package.json"
+      - "yarn.lock"
+      - ".github/workflows/api-docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: api-docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  generate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: yarn
+      - run: corepack enable
+      - run: yarn install --frozen-lockfile
+      - run: yarn docs:api
+      - name: Publish to docs branch
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./api-docs
+          publish_branch: docs
+          force_orphan: true
+          commit_message: "docs: published TypeDoc API reference"

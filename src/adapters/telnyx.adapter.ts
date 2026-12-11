@@ -15,10 +15,19 @@ import type { ServiceAdapter } from "./base.js"
 const E164_RE = /^\+[1-9]\d{7,14}$/
 const TELNYX_API = "https://api.telnyx.com/v2"
 
+/**
+ * Zod schema for interactive/runtime config used by the Telnyx SMS adapter.
+ */
 export const TelnyxAdapterConfigSchema = TelnyxServiceConfigSchema
 
+/**
+ * Runtime configuration for the Telnyx SMS adapter.
+ */
 export type TelnyxAdapterConfig = TelnyxServiceConfig
 
+/**
+ * Secrets and resource ids produced by Telnyx SMS provisioning.
+ */
 export interface TelnyxSecrets {
   apiKey: string
   phoneNumber: string
@@ -223,6 +232,9 @@ async function purchasePhoneNumber(
   }
 }
 
+/**
+ * Adapter implementation for Telnyx SMS.
+ */
 export class TelnyxAdapter
 implements ServiceAdapter<TelnyxAdapterConfig, TelnyxSecrets> {
   readonly id = "telnyx"
@@ -463,4 +475,7 @@ export async function sendBootstrapSms(to: string, body?: string): Promise<strin
   }
 }
 
+/**
+ * Registered ServiceAdapter for Telnyx SMS.
+ */
 export const telnyxAdapter = new TelnyxAdapter()

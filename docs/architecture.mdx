@@ -1,5 +1,5 @@
 ---
-title: Architecture
+title: "Architecture"
 description: How Bootstrap CLI provisions and validates integrations.
 keywords: [architecture, adapters, TypeScript]
 ---
@@ -25,3 +25,7 @@ and mutation.
 The primary extension point is `ServiceAdapter` in
 `src/adapters/base.ts`. The registry is explicit, which keeps supported
 services discoverable and makes configuration validation straightforward.
+
+For module-level detail, see the
+[TypeDoc API reference](https://jeremydavidson.github.io/bootstrap-cli/)
+(generated from TSDoc and published on the `docs` branch).

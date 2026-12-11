@@ -24,12 +24,18 @@ import {
 import { injectStartupChecks } from "./startup-checks.js"
 import { injectTestHarness } from "./test-harness.js"
 
+/**
+ * Named stages executed for each enabled service adapter.
+ */
 export type IntegrationStage =
   | "provision"
   | "inject"
   | "validate"
   | "walkthrough"
 
+/**
+ * Per-service result for one bootstrap run.
+ */
 export interface IntegrationOutcome {
   service: ServiceId
   stage: IntegrationStage
@@ -37,6 +43,9 @@ export interface IntegrationOutcome {
   details: string
 }
 
+/**
+ * Aggregate result returned by runBootstrap.
+ */
 export interface RunnerResult {
   provisioned: ServiceId[]
   failed: ServiceId[]
@@ -355,6 +364,9 @@ export async function runBootstrap(
   }
 }
 
+/**
+ * Whether saving bootstrap.config.json replaces or merges the services block.
+ */
 export type BootstrapConfigSaveMode = "replace" | "merge"
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

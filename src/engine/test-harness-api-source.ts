@@ -1,3 +1,8 @@
+/**
+ * Builds the TypeScript source for app/api/platform-lab/route.ts.
+ *
+ * @returns File contents for the platform-lab API route.
+ */
 export function buildTestHarnessApiSource(): string {
   return `export const dynamic = "force-dynamic"
 
