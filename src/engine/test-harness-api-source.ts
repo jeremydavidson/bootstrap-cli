@@ -256,6 +256,11 @@ function platformStatus(): Record<string, PlatformStatus> {
       requiredAll: ["BREVO_API_KEY", "BREVO_FROM_EMAIL"],
     },
     {
+      id: "ses",
+      requiredAny: [],
+      requiredAll: ["SES_FROM_EMAIL", "AWS_REGION"],
+    },
+    {
       id: "twilio",
       requiredAny: [],
       requiredAll: [
@@ -426,6 +431,161 @@ async function handleBrevo(to: string): Promise<Response> {
     return jsonError(result.text.slice(0, 280) || "Brevo send failed", 502)
   }
   return Response.json({ ok: true, detail: "Queued transactional email via Brevo" })
+}
+
+function toHex(buffer: ArrayBuffer): string {
+  return [...new Uint8Array(buffer)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("")
+}
+
+async function hmacSha256(
+  key: ArrayBuffer | Uint8Array | string,
+  data: string,
+): Promise<ArrayBuffer> {
+  const keyBytes =
+    typeof key === "string"
+      ? new TextEncoder().encode(key)
+      : key instanceof Uint8Array
+        ? key
+        : new Uint8Array(key)
+  const cryptoKey = await crypto.subtle.importKey(
+    "raw",
+    keyBytes,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  )
+  return crypto.subtle.sign("HMAC", cryptoKey, new TextEncoder().encode(data))
+}
+
+async function sha256Hex(data: string): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    "SHA-256",
+    new TextEncoder().encode(data),
+  )
+  return toHex(digest)
+}
+
+async function signSesRequest(options: {
+  region: string
+  accessKeyId: string
+  secretAccessKey: string
+  sessionToken?: string
+  body: string
+}): Promise<Record<string, string>> {
+  const service = "ses"
+  const method = "POST"
+  const host = "email." + options.region + ".amazonaws.com"
+  const amzDate = new Date().toISOString().replace(/[:-]|\\.\\d{3}/g, "")
+  const dateStamp = amzDate.slice(0, 8)
+  const payloadHash = await sha256Hex(options.body)
+  const canonicalHeaders =
+    "content-type:application/x-www-form-urlencoded\\n"
+    + "host:" + host + "\\n"
+    + "x-amz-date:" + amzDate + "\\n"
+    + (options.sessionToken
+      ? "x-amz-security-token:" + options.sessionToken + "\\n"
+      : "")
+  const signedHeaders = options.sessionToken
+    ? "content-type;host;x-amz-date;x-amz-security-token"
+    : "content-type;host;x-amz-date"
+  const canonicalRequest = [
+    method,
+    "/",
+    "",
+    canonicalHeaders,
+    signedHeaders,
+    payloadHash,
+  ].join("\\n")
+  const credentialScope =
+    dateStamp + "/" + options.region + "/" + service + "/aws4_request"
+  const stringToSign = [
+    "AWS4-HMAC-SHA256",
+    amzDate,
+    credentialScope,
+    await sha256Hex(canonicalRequest),
+  ].join("\\n")
+  const kDate = await hmacSha256("AWS4" + options.secretAccessKey, dateStamp)
+  const kRegion = await hmacSha256(kDate, options.region)
+  const kService = await hmacSha256(kRegion, service)
+  const kSigning = await hmacSha256(kService, "aws4_request")
+  const signature = toHex(await hmacSha256(kSigning, stringToSign))
+  const headers: Record<string, string> = {
+    "Content-Type": "application/x-www-form-urlencoded",
+    Host: host,
+    "X-Amz-Date": amzDate,
+    Authorization:
+      "AWS4-HMAC-SHA256 Credential="
+      + options.accessKeyId
+      + "/"
+      + credentialScope
+      + ", SignedHeaders="
+      + signedHeaders
+      + ", Signature="
+      + signature,
+  }
+  if (options.sessionToken) {
+    headers["X-Amz-Security-Token"] = options.sessionToken
+  }
+  return headers
+}
+
+async function handleSes(to: string): Promise<Response> {
+  const fromEmail = readEnv("SES_FROM_EMAIL")
+  const region = readEnv("SES_REGION") || readEnv("AWS_REGION")
+  const accessKeyId = readEnv("AWS_ACCESS_KEY_ID")
+  const secretAccessKey = readEnv("AWS_SECRET_ACCESS_KEY")
+  const sessionToken = readEnv("AWS_SESSION_TOKEN")
+  const authMode = readEnv("SES_APP_AUTH_MODE") || "accessKey"
+  const missing = [
+    !fromEmail ? "SES_FROM_EMAIL" : "",
+    !region ? "AWS_REGION" : "",
+  ].filter(Boolean)
+  if (missing.length > 0) {
+    return jsonError("Not configured: " + missing.join(", ") + " is not set", 412, { missing })
+  }
+  if (authMode !== "accessKey" || !accessKeyId || !secretAccessKey) {
+    return jsonError(
+      "Platform-lab SES send requires SES_APP_AUTH_MODE=accessKey with AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY",
+      412,
+      {
+        missing: ["AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY"],
+      },
+    )
+  }
+  if (!isEmail(to)) {
+    return jsonError("Enter a valid email address", 400)
+  }
+  const fromName = readEnv("SES_FROM_NAME") || "Bootstrap"
+  const source = fromName ? fromName + " <" + fromEmail + ">" : fromEmail
+  const body = new URLSearchParams({
+    Action: "SendEmail",
+    Version: "2010-12-01",
+    Source: source,
+    "Destination.ToAddresses.member.1": to,
+    "Message.Subject.Data": "Platform lab proof",
+    "Message.Subject.Charset": "UTF-8",
+    "Message.Body.Html.Data":
+      "<p>This message was sent from the platform-lab Amazon SES proof page.</p>",
+    "Message.Body.Html.Charset": "UTF-8",
+  }).toString()
+  const headers = await signSesRequest({
+    region,
+    accessKeyId,
+    secretAccessKey,
+    sessionToken: sessionToken || undefined,
+    body,
+  })
+  const result = await postJson("https://email." + region + ".amazonaws.com/", {
+    method: "POST",
+    headers,
+    body,
+  })
+  if (!result.ok) {
+    return jsonError(result.text.slice(0, 280) || "SES send failed", 502)
+  }
+  return Response.json({ ok: true, detail: "Queued transactional email via Amazon SES" })
 }
 
 async function handleTwilio(to: string): Promise<Response> {
@@ -691,6 +851,9 @@ export async function POST(request: Request): Promise<Response> {
     }
     if (platform === "brevo") {
       return await handleBrevo(to)
+    }
+    if (platform === "ses") {
+      return await handleSes(to)
     }
     if (platform === "twilio") {
       return await handleTwilio(to)

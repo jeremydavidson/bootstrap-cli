@@ -8,6 +8,7 @@ import { otlpAdapter } from "./otlp.adapter.js"
 import { posthogAdapter } from "./posthog.adapter.js"
 import { resendAdapter } from "./resend.adapter.js"
 import { sentryAdapter } from "./sentry.adapter.js"
+import { sesAdapter } from "./ses.adapter.js"
 import { telnyxAdapter } from "./telnyx.adapter.js"
 import { tursoAdapter } from "./turso.adapter.js"
 import { twilioAdapter } from "./twilio.adapter.js"
@@ -20,6 +21,7 @@ const ADAPTERS = {
   posthog: posthogAdapter,
   resend: resendAdapter,
   brevo: brevoAdapter,
+  ses: sesAdapter,
   twilio: twilioAdapter,
   telnyx: telnyxAdapter,
   betterstack: betterstackAdapter,

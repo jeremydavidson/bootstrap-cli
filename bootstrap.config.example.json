@@ -29,6 +29,19 @@
       "applyDnsViaCloudflare": false,
       "brandedSubdomain": ""
     },
+    "ses": {
+      "enabled": false,
+      "mode": "existing",
+      "region": "us-east-1",
+      "domain": "example.com",
+      "fromEmail": "hello@example.com",
+      "fromName": "Bootstrap",
+      "testEmail": "you@example.com",
+      "setupAuthMode": "default",
+      "appAuthMode": "default",
+      "profile": "default",
+      "applyDnsViaCloudflare": false
+    },
     "twilio": {
       "enabled": false,
       "mode": "existing",
@@ -102,6 +115,7 @@
     "posthog": "REPLACE_ME",
     "resend": "REPLACE_ME",
     "brevo": "REPLACE_ME",
+    "ses": "aws-default",
     "twilio": "REPLACE_ME",
     "telnyx": "REPLACE_ME",
     "betterstack": "REPLACE_ME",

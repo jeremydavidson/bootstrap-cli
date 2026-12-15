@@ -16,6 +16,7 @@ export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
   "posthog",
   "resend",
   "brevo",
+  "ses",
   "twilio",
   "telnyx",
   "betterstack",
@@ -514,6 +515,48 @@ const platformChecks: Record<string, PlatformCheck> = {
           headers: { "api-key": apiKey },
         },
         (status) => status >= 200 && status < 300,
+      )
+    },
+  },
+  ses: {
+    title: "Amazon SES",
+    icon: "📬",
+    envKeys: [
+      "AWS_REGION",
+      "SES_REGION",
+      "SES_FROM_EMAIL",
+      "SES_DOMAIN",
+      "SES_APP_AUTH_MODE",
+      "AWS_ACCESS_KEY_ID",
+      "AWS_SECRET_ACCESS_KEY",
+      "AWS_SESSION_TOKEN",
+      "AWS_PROFILE",
+    ],
+    requiredAny: ["SES_FROM_EMAIL"],
+    requiredAll: [],
+    probe: async () => {
+      const fromEmail = readEnv("SES_FROM_EMAIL")
+      const region = readEnv("SES_REGION") || readEnv("AWS_REGION")
+      if (!fromEmail) {
+        throw new Error("SES_FROM_EMAIL is not set")
+      }
+      if (!region) {
+        throw new Error("AWS_REGION or SES_REGION is not set")
+      }
+      const authMode = readEnv("SES_APP_AUTH_MODE") || "accessKey"
+      if (authMode === "accessKey") {
+        const accessKeyId = readEnv("AWS_ACCESS_KEY_ID")
+        const secretAccessKey = readEnv("AWS_SECRET_ACCESS_KEY")
+        if (!accessKeyId || !secretAccessKey) {
+          throw new Error(
+            "SES_APP_AUTH_MODE=accessKey requires AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY",
+          )
+        }
+      }
+      return ping(
+        \`https://email.\${region}.amazonaws.com/\`,
+        { method: "GET" },
+        (status) => status > 0,
       )
     },
   },

@@ -27,6 +27,9 @@ describe("test harness sources", () => {
     }
     expect(combined).toContain("api.resend.com/emails")
     expect(combined).toContain("api.brevo.com/v3/smtp/email")
+    expect(combined).toContain("email.")
+    expect(combined).toContain("amazonaws.com")
+    expect(combined).toContain("handleSes")
     expect(combined).toContain("api.twilio.com/2010-04-01")
     expect(combined).toContain("api.telnyx.com/v2/messages")
     expect(combined).toContain("v2/pipeline")
@@ -71,6 +74,7 @@ describe("injectTestHarness", () => {
     )
     expect(page).toContain("turso")
     expect(page).toContain("resend")
+    expect(page).toContain("ses")
     expect(page).toContain("twilio")
     expect(page).toContain("telnyx")
     expect(page).toContain("grafana")

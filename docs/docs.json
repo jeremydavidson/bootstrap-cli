@@ -30,6 +30,7 @@
           "services/otlp",
           "services/resend",
           "services/brevo",
+          "services/ses",
           "services/twilio",
           "services/telnyx",
           "services/turso"

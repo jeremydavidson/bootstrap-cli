@@ -28,6 +28,12 @@ export interface ServiceAdapter<TConfig, TSecrets> {
   promptOptions(context?: PromptOptionsContext): Promise<TConfig>
 
   /**
+   * Optional custom master-token prompt after promptOptions (for multi-field auth).
+   * When omitted, the CLI asks for a single password-style token.
+   */
+  promptMasterToken?(config: TConfig): Promise<string>
+
+  /**
    * Provision resources via vendor REST API.
    */
   provision(config: TConfig, masterToken: string): Promise<TSecrets>

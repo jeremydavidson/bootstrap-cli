@@ -1,0 +1,43 @@
+---
+title: "Amazon SES"
+description: "Verify a sending domain and inject an SES client with access-key or default-chain auth."
+keywords: ["SES", "email", "AWS", "DKIM"]
+---
+
+Amazon SES can register a sending domain, print or apply DNS records, install
+`@aws-sdk/client-ses`, and write a small server helper in `lib/ses.ts`.
+
+## Auth modes
+
+Setup (CLI provisioning) and app runtime can use different credential strategies.
+
+| Mode | Where | Behavior |
+| --- | --- | --- |
+| `default` | setup | AWS default credential provider chain (env, shared files, SSO, IAM role) |
+| `profile` | setup | Named profile from `~/.aws/credentials` / `~/.aws/config` |
+| `accessKey` | setup | Static IAM access key id in config + secret in `tokens.ses` |
+| `accessKey` | app | Writes `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` (and optional session token) |
+| `default` | app | Writes region + SES from-address only; relies on ambient IAM credentials |
+
+For non-interactive runs:
+
+- `setupAuthMode: "default"` → set `tokens.ses` to `aws-default`
+- `setupAuthMode: "profile"` → set `tokens.ses` to `aws-profile` and `profile`
+- `setupAuthMode: "accessKey"` → set `accessKeyId` and put the secret access key in `tokens.ses`
+
+## Env vars written
+
+- Always: `AWS_REGION`, `SES_REGION`, `SES_DOMAIN`, `SES_FROM_EMAIL`, `SES_FROM_NAME`,
+  `SES_SETUP_AUTH_MODE`, `SES_APP_AUTH_MODE`
+- Access-key app mode: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional
+  `AWS_SESSION_TOKEN`
+- Optional: `SES_TEST_EMAIL`, `AWS_PROFILE` when a profile was used for setup
+
+## DNS
+
+SES returns a `_amazonses` TXT verification token and Easy DKIM CNAME tokens.
+Set `applyDnsViaCloudflare: true` (with `CLOUDFLARE_API_TOKEN` or
+`cloudflareApiToken`) to upsert them, or copy the printed records manually.
+
+Accounts still in the SES sandbox can only send to verified recipients until you
+request production access.

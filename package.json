@@ -24,6 +24,8 @@
     "typecheck": "tsc --noEmit -p tsconfig.typecheck.json"
   },
   "dependencies": {
+    "@aws-sdk/client-ses": "^3.1191.0",
+    "@aws-sdk/credential-providers": "^3.1191.0",
     "@clack/prompts": "^0.10.1",
     "commander": "^13.1.0",
     "dotenv": "^16.5.0",
@@ -61,6 +63,8 @@
     "sentry",
     "posthog",
     "resend",
+    "ses",
+    "aws",
     "twilio",
     "telnyx",
     "monitoring",

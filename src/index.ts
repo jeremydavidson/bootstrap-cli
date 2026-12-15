@@ -58,6 +58,7 @@ const TOKEN_HINTS: Partial<Record<ServiceId, string>> = {
   posthog: "Personal API Key (phx_…), not project key phc_…",
   resend: "Resend API key (re_…)",
   brevo: "Brevo API key (xkeysib-…) from SMTP & API → API keys",
+  ses: "AWS secret access key (when setupAuthMode is accessKey)",
   twilio: "Twilio Auth Token from Console → Account → API keys & tokens",
   telnyx: "Telnyx API v2 key (KEY…) from Portal → Auth → API Keys",
   betterstack: "Better Stack Global API token (Uptime + Telemetry + Errors)",
@@ -146,7 +147,9 @@ async function promptInteractiveConfig(
 
     const serviceConfig = await adapter.promptOptions()
     services[id] = serviceConfig
-    tokens[id] = await promptToken()
+    tokens[id] = adapter.promptMasterToken
+      ? await adapter.promptMasterToken(serviceConfig)
+      : await promptToken()
   }
 
   const walkthrough =

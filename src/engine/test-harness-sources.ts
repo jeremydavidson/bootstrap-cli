@@ -10,6 +10,7 @@ export const HARNESS_PLATFORM_IDS = [
   "posthog",
   "resend",
   "brevo",
+  "ses",
   "twilio",
   "telnyx",
   "betterstack",
@@ -38,6 +39,7 @@ const PLATFORMS = [
   { id: "posthog", label: "PostHog" },
   { id: "resend", label: "Resend" },
   { id: "brevo", label: "Brevo" },
+  { id: "ses", label: "Amazon SES" },
   { id: "twilio", label: "Twilio" },
   { id: "telnyx", label: "Telnyx" },
   { id: "betterstack", label: "Better Stack" },
@@ -123,6 +125,11 @@ const PLATFORMS = [
   {
     id: "brevo",
     label: "Brevo",
+    proof: "Transactional email delivery",
+  },
+  {
+    id: "ses",
+    label: "Amazon SES",
     proof: "Transactional email delivery",
   },
   {
@@ -264,6 +271,19 @@ const PLATFORMS = {
       "A message in your inbox from the configured BREVO_FROM_EMAIL address.",
       "A matching row in Brevo Transactional with subject Platform lab proof.",
       "If it fails, the form shows the API error (invalid sender or unverified domain).",
+    ],
+  },
+  ses: {
+    eyebrow: "Email",
+    title: "Amazon SES",
+    summary:
+      "Send a real transactional message via the SES Query API with SigV4. Access-key app auth is required for this proof page; default-chain mode still shows configuration status.",
+    dashboardHref: "https://console.aws.amazon.com/ses/home",
+    dashboardLabel: "Open Amazon SES",
+    lookFor: [
+      "A message in your inbox from SES_FROM_EMAIL.",
+      "A matching send in SES → Account dashboard → Sending statistics.",
+      "If env vars are missing, the banner lists SES_FROM_EMAIL, AWS_REGION, and access keys when SES_APP_AUTH_MODE=accessKey.",
     ],
   },
   twilio: {
@@ -553,7 +573,7 @@ function EmailProof({
   platform,
   disabled,
 }: {
-  platform: "resend" | "brevo"
+  platform: "resend" | "brevo" | "ses"
   disabled: boolean
 }) {
   const [email, setEmail] = useState("")
@@ -744,6 +764,10 @@ function PlatformActions({
 
   if (platform === "brevo") {
     return <EmailProof platform="brevo" disabled={!configured} />
+  }
+
+  if (platform === "ses") {
+    return <EmailProof platform="ses" disabled={!configured} />
   }
 
   if (platform === "twilio") {
