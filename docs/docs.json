@@ -12,11 +12,20 @@
     "groups": [
       {
         "group": "Start",
-        "pages": ["index", "quickstart", "cli-reference"]
+        "pages": [
+          "index",
+          "quickstart",
+          "cli-reference"
+        ]
       },
       {
         "group": "Understand",
-        "pages": ["architecture", "security", "troubleshooting", "case-study"]
+        "pages": [
+          "architecture",
+          "security",
+          "troubleshooting",
+          "case-study"
+        ]
       },
       {
         "group": "Services",
@@ -47,7 +56,9 @@
       },
       {
         "group": "API reference",
-        "pages": ["reference"]
+        "pages": [
+          "reference"
+        ]
       }
     ],
     "global": {
