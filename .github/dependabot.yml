@@ -2,6 +2,13 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: /
+    ignore:
+      - dependency-name: "eslint"
+        versions: [">= 10"]
+      - dependency-name: "@eslint/js"
+        versions: [">= 10"]
+      - dependency-name: "typescript"
+        versions: [">= 7"]
     schedule:
       interval: weekly
   - package-ecosystem: github-actions
