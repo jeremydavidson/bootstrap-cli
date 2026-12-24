@@ -1,3 +1,7 @@
+import { mkdtempSync, readFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
 import { afterEach, describe, expect, it, vi } from "vitest"
 
 import { UpstashAdapter } from "../src/adapters/upstash.adapter.js"
@@ -15,10 +19,15 @@ const config = {
 }
 
 describe("UpstashAdapter", () => {
-  it("normalizes the REST URL", async () => {
+  it("normalizes the REST URL and injects the Redis helper", async () => {
     const adapter = new UpstashAdapter()
     const secrets = await adapter.provision(config, "token-placeholder")
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-upstash-"))
+    await adapter.injectCode(dir, secrets, config)
+
     expect(secrets.restUrl).toBe("https://example.upstash.io")
+    expect(readFileSync(join(dir, "lib/upstash.ts"), "utf8"))
+      .toContain("Redis.fromEnv")
   })
 
   it("proves connectivity with PING", async () => {
