@@ -456,6 +456,13 @@ export const S3ServiceConfigSchema = z.object({
   if (value.setupAuthMode === "accessKey" && !value.accessKeyId) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["accessKeyId"], message: "Required for access-key setup" })
   }
+  if (value.appAuthMode === "accessKey" && value.setupAuthMode !== "accessKey") {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["appAuthMode"],
+      message: "Requires access-key setup",
+    })
+  }
 })
 
 /**

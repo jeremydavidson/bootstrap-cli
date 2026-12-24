@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
-import { describe, expect, it, vi } from "vitest"
+import { beforeEach, describe, expect, it, vi } from "vitest"
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }))
 vi.mock("@aws-sdk/client-s3", () => ({
@@ -24,6 +24,10 @@ vi.mock("@aws-sdk/client-s3", () => ({
 import { S3Adapter } from "../src/adapters/s3.adapter.js"
 
 describe("S3Adapter", () => {
+  beforeEach(() => {
+    send.mockReset()
+  })
+
   it("rejects incomplete static AWS credentials", async () => {
     await expect(new S3Adapter().provision({
       enabled: true,
@@ -69,6 +73,21 @@ describe("S3Adapter", () => {
       .toContain("S3Client")
   })
 
+  it("injects static credentials and profile settings", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-s3-static-"))
+    await new S3Adapter().injectCode(dir, {
+      bucketName: "web-assets",
+      region: "us-east-1",
+      appAuthMode: "accessKey",
+      accessKeyId: "access-key-placeholder",
+      secretAccessKey: "secret-key-placeholder",
+    })
+
+    const env = readFileSync(join(dir, ".env.local"), "utf8")
+    expect(env).toContain("AWS_ACCESS_KEY_ID=access-key-placeholder")
+    expect(env).toContain("AWS_SECRET_ACCESS_KEY=secret-key-placeholder")
+  })
+
   it("reuses a bucket with default-chain setup credentials", async () => {
     send.mockResolvedValue({})
     const secrets = await new S3Adapter().provision({
@@ -104,6 +123,48 @@ describe("S3Adapter", () => {
 
     expect(result.success).toBe(true)
     expect(send).toHaveBeenCalledTimes(3)
+  })
+
+  it("uses a named profile for provisioning and validation", async () => {
+    send.mockResolvedValue({})
+    const adapter = new S3Adapter()
+    const secrets = await adapter.provision({
+      enabled: true,
+      bucketName: "web-assets",
+      region: "us-east-1",
+      setupAuthMode: "profile",
+      appAuthMode: "default",
+      profile: "developer",
+    }, "")
+
+    expect(secrets.setupProfile).toBe("developer")
+    const result = await adapter.validate(secrets)
+    expect(result.success).toBe(true)
+  })
+
+  it("reports provisioning failures that are not missing buckets", async () => {
+    const failure = new Error("access denied")
+    send.mockRejectedValue(failure)
+
+    await expect(new S3Adapter().provision({
+      enabled: true,
+      bucketName: "web-assets",
+      region: "us-east-1",
+      setupAuthMode: "default",
+      appAuthMode: "default",
+    }, "")).rejects.toThrow("access denied")
+  })
+
+  it("reports validation failures", async () => {
+    send.mockRejectedValue(new Error("bucket unavailable"))
+
+    const result = await new S3Adapter().validate({
+      bucketName: "web-assets",
+      region: "us-east-1",
+      appAuthMode: "default",
+    })
+
+    expect(result).toEqual({ success: false, details: "bucket unavailable" })
   })
 
   it("provisions static app credentials", async () => {
