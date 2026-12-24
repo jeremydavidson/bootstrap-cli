@@ -4,6 +4,7 @@ import { betterAuthAdapter } from "./better-auth.adapter.js"
 import { betterstackAdapter } from "./betterstack.adapter.js"
 import { brevoAdapter } from "./brevo.adapter.js"
 import { clerkAdapter } from "./clerk.adapter.js"
+import { datadogAdapter } from "./datadog.adapter.js"
 import { grafanaAdapter } from "./grafana.adapter.js"
 import { neonAdapter } from "./neon.adapter.js"
 import { newrelicAdapter } from "./newrelic.adapter.js"
@@ -32,6 +33,7 @@ const ADAPTERS = {
   telnyx: telnyxAdapter,
   betterstack: betterstackAdapter,
   "better-auth": betterAuthAdapter,
+  datadog: datadogAdapter,
   turso: tursoAdapter,
   grafana: grafanaAdapter,
   newrelic: newrelicAdapter,
