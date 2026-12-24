@@ -144,9 +144,12 @@ export async function runBootstrap(
 
     const token = tokens[id]
     const allowsTokenlessProvisioning =
-      id === "clerk"
-      && "mode" in serviceConfig
-      && serviceConfig.mode === "create"
+      (id === "clerk"
+        && "mode" in serviceConfig
+        && serviceConfig.mode === "create")
+      || (id === "neon"
+        && "connectionString" in serviceConfig
+        && typeof serviceConfig.connectionString === "string")
     if (!token && !allowsTokenlessProvisioning) {
       recordFailure(id, adapter.name, "provision", `Missing master token for service "${id}"`)
       continue

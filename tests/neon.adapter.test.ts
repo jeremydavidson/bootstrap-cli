@@ -61,6 +61,7 @@ describe("NeonAdapter", () => {
     expect(result.success).toBe(true)
     expect(result.details).toContain("SELECT 1")
     expect(query).toHaveBeenCalled()
+    expect(query.mock.calls[0]?.[0]?.[0]).toBe("SELECT 1 AS connected")
   })
 
   it("reports failed database connectivity", async () => {
@@ -79,6 +80,19 @@ describe("NeonAdapter", () => {
 
     expect(result.success).toBe(false)
     expect(result.details).toContain("database unavailable")
+  })
+
+  it("reports the Neon host in walkthrough data", async () => {
+    const walkthrough = await new NeonAdapter().getWalkthroughData({
+      connectionString: "postgresql://user@ep-example.us-east-2.aws.neon.tech/neondb",
+      databaseName: "neondb",
+    }, {
+      enabled: true,
+      databaseName: "neondb",
+    })
+
+    expect(walkthrough.liveStatus.host)
+      .toBe("ep-example.us-east-2.aws.neon.tech")
   })
 
   it("rejects invalid connection strings", async () => {

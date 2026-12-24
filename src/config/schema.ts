@@ -341,7 +341,9 @@ export type StripeServiceConfig = z.infer<typeof StripeServiceConfigSchema>
  */
 export const NeonServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
-  connectionString: z.string().url().optional(),
+  connectionString: z.string().url()
+    .refine((value) => value.startsWith("postgres"), "Use a Postgres connection string")
+    .optional(),
   databaseName: z.string().min(1).default("neondb"),
 })
 
