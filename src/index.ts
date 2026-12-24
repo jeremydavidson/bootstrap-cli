@@ -155,6 +155,9 @@ async function promptInteractiveConfig(
       && serviceConfig.setupAuthMode !== "accessKey") {
       continue
     }
+    if (id === "vercel-analytics") {
+      continue
+    }
     tokens[id] = adapter.promptMasterToken
       ? await adapter.promptMasterToken(serviceConfig)
       : await promptToken()

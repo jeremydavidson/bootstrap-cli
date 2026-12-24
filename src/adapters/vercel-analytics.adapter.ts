@@ -1,3 +1,6 @@
+import { existsSync, readFileSync, writeFileSync } from "node:fs"
+import { join, relative } from "node:path"
+
 import type {
   ValidationResult,
   VercelAnalyticsServiceConfig,
@@ -5,6 +8,7 @@ import type {
 } from "../config/schema.js"
 import { VercelAnalyticsServiceConfigSchema } from "../config/schema.js"
 import { writeBoilerplate } from "../engine/ast.js"
+import { resolveNextRouterLayout } from "../engine/next-app.js"
 import type { ServiceAdapter } from "./base.js"
 
 export const VercelAnalyticsAdapterConfigSchema = VercelAnalyticsServiceConfigSchema
@@ -75,6 +79,28 @@ ${components.join("\n")}
 }
 `,
     )
+    const layout = resolveNextRouterLayout(targetDir)
+    const entry = layout.appDir
+      ? join(targetDir, layout.appDir, "layout.tsx")
+      : layout.pagesDir
+        ? join(targetDir, layout.pagesDir, "_app.tsx")
+        : undefined
+    if (!entry || !existsSync(entry)) {
+      return
+    }
+    const relativeImport = relative(join(targetDir, layout.appDir ?? layout.pagesDir ?? ""), join(targetDir, "components/vercel-insights"))
+      .replaceAll("\\", "/")
+    const modulePath = relativeImport.startsWith(".") ? relativeImport : `./${relativeImport}`
+    const source = readFileSync(entry, "utf8")
+    const importLine = `import { VercelInsights } from "${modulePath}"`
+    const withImport = source.includes("VercelInsights") ? source : `${importLine}\n${source}`
+    const rendered = withImport.includes("<VercelInsights />")
+      ? withImport
+      : layout.appDir
+        ? withImport.replace("{children}", "<><VercelInsights />{children}</>")
+        : withImport.replace("<Component", "<><VercelInsights /><Component")
+          .replace("/>}", "/>}</>")
+    writeFileSync(entry, rendered, "utf8")
   }
 
   async validate(secrets: VercelAnalyticsSecrets): Promise<ValidationResult> {
