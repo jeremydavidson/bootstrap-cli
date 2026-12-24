@@ -186,8 +186,7 @@ ${sentryExport}`
  * App-side startup checker: env status (secrets obfuscated) plus HTTP connectivity.
  */
 export function buildStartupChecksSource(): string {
-  return `import { neon } from "@neondatabase/serverless"
-import { startupPlatforms } from "./startup-platforms"
+  return `import { startupPlatforms } from "./startup-platforms"
 
 const ANSI = {
   reset: "\\x1b[0m",
@@ -763,6 +762,7 @@ const platformChecks: Record<string, PlatformCheck> = {
       if (!databaseUrl?.startsWith("postgres")) {
         throw new Error("DATABASE_URL is not a Postgres connection string")
       }
+      const { neon } = await import("@neondatabase/serverless")
       const sql = neon(databaseUrl)
       const result = await sql\`SELECT 1 AS connected\`
       if (!Array.isArray(result) || result.length === 0) {

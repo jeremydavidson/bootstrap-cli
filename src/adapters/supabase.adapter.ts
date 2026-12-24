@@ -77,6 +77,12 @@ implements ServiceAdapter<SupabaseAdapterConfig, SupabaseSecrets> {
     secrets: SupabaseSecrets,
     _config: SupabaseAdapterConfig,
   ): Promise<void> {
+    const rootMiddleware = existsSync(`${targetDir}/proxy.ts`) ? "proxy.ts" : "middleware.ts"
+    if (existsSync(`${targetDir}/${rootMiddleware}`)) {
+      throw new Error(
+        `${rootMiddleware} already exists; import updateSupabaseSession into it manually`,
+      )
+    }
     upsertEnvVars(targetDir, {
       NEXT_PUBLIC_SUPABASE_URL: secrets.projectUrl.replace(/\/+$/, ""),
       NEXT_PUBLIC_SUPABASE_ANON_KEY: secrets.anonKey,
@@ -137,12 +143,6 @@ export async function updateSupabaseSession(request: NextRequest) {
 }
 `,
     )
-    const rootMiddleware = existsSync(`${targetDir}/proxy.ts`) ? "proxy.ts" : "middleware.ts"
-    if (existsSync(`${targetDir}/${rootMiddleware}`)) {
-      throw new Error(
-        `${rootMiddleware} already exists; import updateSupabaseSession into it manually`,
-      )
-    }
     writeBoilerplate(
       targetDir,
       rootMiddleware,

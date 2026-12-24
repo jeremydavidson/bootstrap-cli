@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync } from "node:fs"
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -89,6 +89,17 @@ describe("SupabaseAdapter", () => {
     expect(result.success).toBe(false)
     expect(result.details).toContain("network unavailable")
     expect(walkthrough.dashboardUrl).toContain("project-placeholder")
+  })
+
+  it("refuses to overwrite an existing middleware entrypoint", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-supabase-existing-"))
+    writeFileSync(join(dir, "middleware.ts"), "export default function middleware() {}\n")
+
+    await expect(new SupabaseAdapter().injectCode(
+      dir,
+      { ...config, serviceRoleKey: "service-role-placeholder" },
+      config,
+    )).rejects.toThrow("middleware.ts already exists")
   })
 
   it("rejects an empty service role key", async () => {
