@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs"
+import { existsSync, readFileSync } from "node:fs"
 
 import type {
   SupabaseServiceConfig,
@@ -81,13 +81,25 @@ implements ServiceAdapter<SupabaseAdapterConfig, SupabaseSecrets> {
       ? ""
       : existsSync(`${targetDir}/src/app`) ? "src" : ""
     const prefix = appDirectory ? `${appDirectory}/` : ""
+    const nextPackage = existsSync(`${targetDir}/package.json`)
+      ? readFileSync(`${targetDir}/package.json`, "utf8")
+      : ""
+    const entrypointName = /["']next["']\s*:\s*["'][^"']*16(?:\D|$)/.test(nextPackage)
+      ? "proxy.ts"
+      : "middleware.ts"
     const existingEntrypoint = [
       `${prefix}proxy.ts`,
       `${prefix}proxy.js`,
       `${prefix}proxy.mjs`,
+      `${prefix}proxy.tsx`,
+      `${prefix}proxy.jsx`,
+      `${prefix}proxy.mts`,
       `${prefix}middleware.ts`,
       `${prefix}middleware.js`,
       `${prefix}middleware.mjs`,
+      `${prefix}middleware.tsx`,
+      `${prefix}middleware.jsx`,
+      `${prefix}middleware.mts`,
     ].find((path) => existsSync(`${targetDir}/${path}`))
     if (existingEntrypoint) {
       throw new Error(
@@ -157,11 +169,11 @@ export async function updateSupabaseSession(request: NextRequest) {
     )
     writeBoilerplate(
       targetDir,
-      `${prefix}middleware.ts`,
+      `${prefix}${entrypointName}`,
       `import type { NextRequest } from "next/server"
 import { updateSupabaseSession } from "./lib/supabase/middleware"
 
-export async function middleware(
+export async function ${entrypointName === "proxy.ts" ? "proxy" : "middleware"}(
   request: NextRequest,
 ) {
   return updateSupabaseSession(request)
