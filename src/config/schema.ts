@@ -43,6 +43,7 @@ export const ServiceIdSchema = z.enum([
   "better-auth",
   "datadog",
   "r2",
+  "s3",
 ])
 
 /**
@@ -437,6 +438,24 @@ export const R2ServiceConfigSchema = z.object({
 export type R2ServiceConfig = z.infer<typeof R2ServiceConfigSchema>
 
 /**
+ * Zod schema for an AWS S3 bucket and credential modes.
+ */
+export const S3ServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  bucketName: z.string().min(3).max(63),
+  region: z.string().min(1).default("us-east-1"),
+  setupAuthMode: z.enum(["accessKey", "profile", "default"]).default("default"),
+  appAuthMode: z.enum(["accessKey", "default"]).default("default"),
+  accessKeyId: z.string().min(1).optional(),
+  profile: z.string().min(1).optional(),
+})
+
+/**
+ * AWS S3 service settings from bootstrap.config.json.
+ */
+export type S3ServiceConfig = z.infer<typeof S3ServiceConfigSchema>
+
+/**
  * Zod schema for optional per-service master API tokens.
  */
 export const MasterTokensSchema = z.object({
@@ -460,6 +479,7 @@ export const MasterTokensSchema = z.object({
   "better-auth": z.string().min(1).optional(),
   datadog: z.string().min(1).optional(),
   r2: z.string().min(1).optional(),
+  s3: z.string().min(1).optional(),
 })
 
 /**
@@ -491,6 +511,7 @@ export const ServicesConfigSchema = z.object({
   "better-auth": BetterAuthServiceConfigSchema.optional(),
   datadog: DatadogServiceConfigSchema.optional(),
   r2: R2ServiceConfigSchema.optional(),
+  s3: S3ServiceConfigSchema.optional(),
 })
 
 /**
