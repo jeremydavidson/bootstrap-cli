@@ -119,10 +119,16 @@ implements ServiceAdapter<StripeAdapterConfig, StripeSecrets> {
       logger.info(`Creating Stripe product "${config.productName}"…`)
       const product = await stripeRequest<StripeProduct>("/products", secretKey, {
         method: "POST",
+        headers: {
+          "Idempotency-Key": `bootstrap-cli-product-${config.productName}`,
+        },
         body: formBody({ name: config.productName }),
       })
       const price = await stripeRequest<StripePrice>("/prices", secretKey, {
         method: "POST",
+        headers: {
+          "Idempotency-Key": `bootstrap-cli-price-${config.productName}-${config.currency}-${config.priceAmount}`,
+        },
         body: formBody({
           "product": product.id,
           "unit_amount": config.priceAmount,
@@ -155,9 +161,17 @@ implements ServiceAdapter<StripeAdapterConfig, StripeSecrets> {
       "lib/stripe.ts",
       `import Stripe from "stripe"
 
-export const stripe = new Stripe(process.env.STRIPE_SECRET_KEY ?? "", {
-  apiVersion: "2025-03-31.basil",
-})
+export function createStripeClient(): Stripe {
+  const secretKey = process.env.STRIPE_SECRET_KEY
+  if (!secretKey) {
+    throw new Error("STRIPE_SECRET_KEY is not set")
+  }
+  return new Stripe(secretKey)
+}
+
+export const stripe = process.env.STRIPE_SECRET_KEY
+  ? createStripeClient()
+  : undefined
 `,
     )
   }

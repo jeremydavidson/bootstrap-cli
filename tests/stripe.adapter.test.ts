@@ -37,6 +37,8 @@ describe("StripeAdapter", () => {
     expect(readFileSync(join(dir, ".env.local"), "utf8"))
       .toContain("STRIPE_SECRET_KEY=sk_placeholder")
     expect(existsSync(join(dir, "lib/stripe.ts"))).toBe(true)
+    expect(readFileSync(join(dir, "lib/stripe.ts"), "utf8"))
+      .toContain("STRIPE_SECRET_KEY is not set")
     expect(fetchMock.mock.calls[0]?.[0]).toBe("https://api.stripe.com/v1/account")
   })
 
@@ -57,7 +59,13 @@ describe("StripeAdapter", () => {
 
     expect(secrets.productId).toBe("prod_placeholder")
     expect(secrets.priceId).toBe("price_placeholder")
-    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({ method: "POST" })
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
+      method: "POST",
+      headers: { "Idempotency-Key": "bootstrap-cli-product-Bootstrap Product" },
+    })
+    expect(fetchMock.mock.calls[2]?.[1]).toMatchObject({
+      headers: { "Idempotency-Key": "bootstrap-cli-price-Bootstrap Product-usd-1200" },
+    })
     expect(String(fetchMock.mock.calls[2]?.[1]?.body))
       .toContain("recurring%5Binterval%5D=month")
   })
