@@ -21,6 +21,7 @@ import { telnyxAdapter } from "./telnyx.adapter.js"
 import { tursoAdapter } from "./turso.adapter.js"
 import { twilioAdapter } from "./twilio.adapter.js"
 import { upstashAdapter } from "./upstash.adapter.js"
+import { vercelAnalyticsAdapter } from "./vercel-analytics.adapter.js"
 
 /**
  * Built-in service adapters keyed by {@link ServiceId}.
@@ -47,6 +48,7 @@ const ADAPTERS = {
   neon: neonAdapter,
   supabase: supabaseAdapter,
   upstash: upstashAdapter,
+  "vercel-analytics": vercelAnalyticsAdapter,
 } as const satisfies Record<ServiceId, AnyServiceAdapter>
 
 /**

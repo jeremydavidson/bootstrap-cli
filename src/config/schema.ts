@@ -44,6 +44,7 @@ export const ServiceIdSchema = z.enum([
   "datadog",
   "r2",
   "s3",
+  "vercel-analytics",
 ])
 
 /**
@@ -471,6 +472,20 @@ export const S3ServiceConfigSchema = z.object({
 export type S3ServiceConfig = z.infer<typeof S3ServiceConfigSchema>
 
 /**
+ * Zod schema for Vercel Analytics and Speed Insights injection.
+ */
+export const VercelAnalyticsServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  analytics: z.boolean().default(true),
+  speedInsights: z.boolean().default(true),
+})
+
+/**
+ * Vercel Analytics and Speed Insights settings from bootstrap.config.json.
+ */
+export type VercelAnalyticsServiceConfig = z.infer<typeof VercelAnalyticsServiceConfigSchema>
+
+/**
  * Zod schema for optional per-service master API tokens.
  */
 export const MasterTokensSchema = z.object({
@@ -495,6 +510,7 @@ export const MasterTokensSchema = z.object({
   datadog: z.string().min(1).optional(),
   r2: z.string().min(1).optional(),
   s3: z.string().min(1).optional(),
+  "vercel-analytics": z.string().min(1).optional(),
 })
 
 /**
@@ -527,6 +543,7 @@ export const ServicesConfigSchema = z.object({
   datadog: DatadogServiceConfigSchema.optional(),
   r2: R2ServiceConfigSchema.optional(),
   s3: S3ServiceConfigSchema.optional(),
+  "vercel-analytics": VercelAnalyticsServiceConfigSchema.optional(),
 })
 
 /**
