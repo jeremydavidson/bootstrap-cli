@@ -42,6 +42,16 @@
       "profile": "default",
       "applyDnsViaCloudflare": false
     },
+    "s3": {
+      "enabled": false,
+      "mode": "existing",
+      "region": "us-east-1",
+      "bucket": "example-app-assets",
+      "setupAuthMode": "default",
+      "appAuthMode": "default",
+      "profile": "default",
+      "testKey": "bootstrap-cli-validation.txt"
+    },
     "twilio": {
       "enabled": false,
       "mode": "existing",
@@ -123,6 +133,7 @@
     "resend": "REPLACE_ME",
     "brevo": "REPLACE_ME",
     "ses": "aws-default",
+    "s3": "aws-default",
     "twilio": "REPLACE_ME",
     "telnyx": "REPLACE_ME",
     "betterstack": "REPLACE_ME",

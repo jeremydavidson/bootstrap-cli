@@ -1,0 +1,35 @@
+---
+title: "Amazon S3"
+description: "Create or reuse an S3 bucket and inject an AWS SDK client with SES-style auth modes."
+keywords: ["S3", "storage", "AWS", "bucket"]
+---
+
+Amazon S3 can create or reuse a bucket, install `@aws-sdk/client-s3`, write
+`lib/s3.ts`, and validate access with `HeadBucket`.
+
+## Auth modes
+
+Setup (CLI provisioning) and app runtime can use different credential strategies.
+
+| Mode | Where | Behavior |
+| --- | --- | --- |
+| `default` | setup | AWS default credential provider chain (env, shared files, SSO, IAM role) |
+| `profile` | setup | Named profile from `~/.aws/credentials` / `~/.aws/config` |
+| `accessKey` | setup | Static IAM access key id in config + secret in `tokens.s3` |
+| `accessKey` | app | Writes `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` (and optional session token) |
+| `default` | app | Writes bucket and region only; relies on ambient IAM credentials |
+
+For non-interactive runs:
+
+- `setupAuthMode: "default"` → set `tokens.s3` to `aws-default`
+- `setupAuthMode: "profile"` → set `tokens.s3` to `aws-profile` and `profile`
+- `setupAuthMode: "accessKey"` → set `accessKeyId` and put the secret access key in `tokens.s3`
+
+## Env vars written
+
+- Always: `AWS_REGION`, `S3_REGION`, `S3_BUCKET`, `S3_APP_AUTH_MODE`
+- Access-key app mode: `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, optional
+  `AWS_SESSION_TOKEN`
+- Optional: `S3_TEST_KEY`, `AWS_PROFILE`
+
+The generated helper exports `s3` and `putBootstrapObject(key, body)`.

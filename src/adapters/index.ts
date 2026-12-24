@@ -10,6 +10,7 @@ import { newrelicAdapter } from "./newrelic.adapter.js"
 import { otlpAdapter } from "./otlp.adapter.js"
 import { posthogAdapter } from "./posthog.adapter.js"
 import { resendAdapter } from "./resend.adapter.js"
+import { s3Adapter } from "./s3.adapter.js"
 import { sentryAdapter } from "./sentry.adapter.js"
 import { sesAdapter } from "./ses.adapter.js"
 import { stripeAdapter } from "./stripe.adapter.js"
@@ -28,6 +29,7 @@ const ADAPTERS = {
   resend: resendAdapter,
   brevo: brevoAdapter,
   ses: sesAdapter,
+  s3: s3Adapter,
   twilio: twilioAdapter,
   telnyx: telnyxAdapter,
   betterstack: betterstackAdapter,

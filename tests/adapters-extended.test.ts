@@ -85,6 +85,7 @@ describe("adapter registry", () => {
       "otlp",
       "posthog",
       "resend",
+      "s3",
       "sentry",
       "ses",
       "stripe",

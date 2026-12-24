@@ -10,6 +10,7 @@ export const ServiceCategorySchema = z.enum([
   "analytics",
   "payments",
   "database",
+  "storage",
   "uptime",
   "auth",
 ])
@@ -28,6 +29,7 @@ export const ServiceIdSchema = z.enum([
   "resend",
   "brevo",
   "ses",
+  "s3",
   "twilio",
   "telnyx",
   "betterstack",
@@ -154,6 +156,34 @@ export const SesServiceConfigSchema = z.object({
  * Amazon SES service settings from bootstrap.config.json.
  */
 export type SesServiceConfig = z.infer<typeof SesServiceConfigSchema>
+
+/**
+ * Zod schema for Amazon S3 bucket and AWS auth options.
+ *
+ * Setup auth (CLI provisioning) supports access keys, a named shared profile, or
+ * the default credential provider chain. App auth (injected runtime) supports
+ * static access keys or the default chain (IAM role / ambient credentials).
+ */
+export const S3ServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("existing"),
+  region: z.string().min(1).default("us-east-1"),
+  bucket: z.string().min(3).regex(
+    /^[a-z0-9][a-z0-9.-]+[a-z0-9]$/,
+    "Use a valid S3 bucket name",
+  ),
+  setupAuthMode: z.enum(["accessKey", "profile", "default"]).default("default"),
+  appAuthMode: z.enum(["accessKey", "default"]).default("accessKey"),
+  profile: z.string().min(1).optional(),
+  accessKeyId: z.string().min(1).optional(),
+  sessionToken: z.string().min(1).optional(),
+  testKey: z.string().min(1).default("bootstrap-cli-validation.txt"),
+})
+
+/**
+ * Amazon S3 service settings from bootstrap.config.json.
+ */
+export type S3ServiceConfig = z.infer<typeof S3ServiceConfigSchema>
 
 /**
  * Zod schema for Twilio account and phone number options.
@@ -413,6 +443,7 @@ export const MasterTokensSchema = z.object({
   resend: z.string().min(1).optional(),
   brevo: z.string().min(1).optional(),
   ses: z.string().min(1).optional(),
+  s3: z.string().min(1).optional(),
   twilio: z.string().min(1).optional(),
   telnyx: z.string().min(1).optional(),
   betterstack: z.string().min(1).optional(),
@@ -442,6 +473,7 @@ export const ServicesConfigSchema = z.object({
   resend: ResendServiceConfigSchema.optional(),
   brevo: BrevoServiceConfigSchema.optional(),
   ses: SesServiceConfigSchema.optional(),
+  s3: S3ServiceConfigSchema.optional(),
   twilio: TwilioServiceConfigSchema.optional(),
   telnyx: TelnyxServiceConfigSchema.optional(),
   betterstack: BetterStackServiceConfigSchema.optional(),
