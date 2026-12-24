@@ -425,8 +425,10 @@ export type DatadogServiceConfig = z.infer<typeof DatadogServiceConfigSchema>
 export const R2ServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   accountId: z.string().min(1),
-  bucketName: z.string().min(1).regex(/^[a-z0-9][a-z0-9-]*$/),
-  endpoint: z.string().url().optional(),
+  bucketName: z.string().min(3).max(63).regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/),
+  endpoint: z.string().url()
+    .refine((value) => value.startsWith("https://"), "Use an HTTPS R2 endpoint")
+    .optional(),
 })
 
 /**

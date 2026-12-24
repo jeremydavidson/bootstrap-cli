@@ -77,6 +77,17 @@ implements ServiceAdapter<R2AdapterConfig, R2Secrets> {
   bucketName: process.env.R2_BUCKET_NAME!,
   endpoint: process.env.R2_ENDPOINT!,
 }
+
+export async function listR2Buckets(): Promise<unknown> {
+  const response = await fetch(
+    \`https://api.cloudflare.com/client/v4/accounts/\${r2Config.accountId}/r2/buckets\`,
+    { headers: { Authorization: \`Bearer \${process.env.CLOUDFLARE_API_TOKEN!}\` } },
+  )
+  if (!response.ok) {
+    throw new Error(\`Cloudflare R2 HTTP \${response.status}\`)
+  }
+  return response.json()
+}
 `,
     )
   }
@@ -84,7 +95,7 @@ implements ServiceAdapter<R2AdapterConfig, R2Secrets> {
   async validate(secrets: R2Secrets, _config: R2AdapterConfig): Promise<ValidationResult> {
     try {
       const response = await fetch(
-        `${apiBase(secrets.accountId)}/r2/buckets`,
+        `${apiBase(secrets.accountId)}/r2/buckets/${encodeURIComponent(secrets.bucketName)}`,
         { headers: { Authorization: `Bearer ${secrets.apiToken}` } },
       )
       return {
