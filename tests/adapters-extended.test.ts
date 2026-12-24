@@ -79,6 +79,7 @@ describe("adapter registry", () => {
       "brevo",
       "clerk",
       "grafana",
+      "neon",
       "newrelic",
       "otlp",
       "posthog",
