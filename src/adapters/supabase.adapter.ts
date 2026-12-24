@@ -77,17 +77,21 @@ implements ServiceAdapter<SupabaseAdapterConfig, SupabaseSecrets> {
     secrets: SupabaseSecrets,
     _config: SupabaseAdapterConfig,
   ): Promise<void> {
-    const middlewareDirectory = existsSync(`${targetDir}/src/app`) ? "src" : ""
-    const middlewarePath = middlewareDirectory
-      ? `${middlewareDirectory}/middleware.ts`
-      : "middleware.ts"
-    const proxyPath = middlewareDirectory ? `${middlewareDirectory}/proxy.ts` : "proxy.ts"
-    const rootMiddleware = existsSync(`${targetDir}/${proxyPath}`) ? "proxy.ts" : "middleware.ts"
-    const existingMiddleware = existsSync(`${targetDir}/${proxyPath}`)
-      || existsSync(`${targetDir}/${middlewareDirectory ? `${middlewareDirectory}/middleware.ts` : "middleware.ts"}`)
-    if (existingMiddleware) {
+    const appDirectory = existsSync(`${targetDir}/app`)
+      ? ""
+      : existsSync(`${targetDir}/src/app`) ? "src" : ""
+    const prefix = appDirectory ? `${appDirectory}/` : ""
+    const existingEntrypoint = [
+      `${prefix}proxy.ts`,
+      `${prefix}proxy.js`,
+      `${prefix}proxy.mjs`,
+      `${prefix}middleware.ts`,
+      `${prefix}middleware.js`,
+      `${prefix}middleware.mjs`,
+    ].find((path) => existsSync(`${targetDir}/${path}`))
+    if (existingEntrypoint) {
       throw new Error(
-        `${middlewareDirectory ? `${middlewareDirectory}/` : ""}${rootMiddleware} already exists; `
+        `${existingEntrypoint} already exists; `
         + "import updateSupabaseSession into it manually",
       )
     }
@@ -99,7 +103,7 @@ implements ServiceAdapter<SupabaseAdapterConfig, SupabaseSecrets> {
     })
     writeBoilerplate(
       targetDir,
-      "lib/supabase/server.ts",
+      `${prefix}lib/supabase/server.ts`,
       `import { createServerClient } from "@supabase/ssr"
 import { cookies } from "next/headers"
 
@@ -126,7 +130,7 @@ export async function createSupabaseServerClient() {
     )
     writeBoilerplate(
       targetDir,
-      "lib/supabase/middleware.ts",
+      `${prefix}lib/supabase/middleware.ts`,
       `import { createServerClient } from "@supabase/ssr"
 import { NextResponse, type NextRequest } from "next/server"
 
@@ -153,11 +157,11 @@ export async function updateSupabaseSession(request: NextRequest) {
     )
     writeBoilerplate(
       targetDir,
-      middlewarePath,
+      `${prefix}middleware.ts`,
       `import type { NextRequest } from "next/server"
 import { updateSupabaseSession } from "./lib/supabase/middleware"
 
-export async function ${rootMiddleware === "proxy.ts" ? "proxy" : "middleware"}(
+export async function middleware(
   request: NextRequest,
 ) {
   return updateSupabaseSession(request)

@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, writeFileSync } from "node:fs"
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 
@@ -100,6 +100,22 @@ describe("SupabaseAdapter", () => {
       { ...config, serviceRoleKey: "service-role-placeholder" },
       config,
     )).rejects.toThrow("middleware.ts already exists")
+  })
+
+  it("writes helpers beside a src app", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-supabase-src-"))
+    mkdirSync(join(dir, "src/app"), { recursive: true })
+
+    await new SupabaseAdapter().injectCode(
+      dir,
+      { ...config, serviceRoleKey: "service-role-placeholder" },
+      config,
+    )
+
+    expect(readFileSync(join(dir, "src/middleware.ts"), "utf8"))
+      .toContain("./lib/supabase/middleware")
+    expect(readFileSync(join(dir, "src/lib/supabase/server.ts"), "utf8"))
+      .toContain("createServerClient")
   })
 
   it("rejects an empty service role key", async () => {
