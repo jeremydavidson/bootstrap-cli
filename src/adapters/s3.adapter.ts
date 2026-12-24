@@ -136,7 +136,9 @@ export const bucketName = process.env.S3_BUCKET_NAME!
             accessKeyId: secrets.accessKeyId,
             secretAccessKey: secrets.secretAccessKey,
           }
-          : undefined,
+          : secrets.profile
+            ? fromIni({ profile: secrets.profile })
+            : undefined,
       })
       await client.send(new HeadBucketCommand({ Bucket: secrets.bucketName }))
       return { success: true, details: `Verified S3 bucket ${secrets.bucketName}` }
