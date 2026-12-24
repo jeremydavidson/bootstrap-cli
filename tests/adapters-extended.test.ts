@@ -91,6 +91,7 @@ describe("adapter registry", () => {
       "telnyx",
       "turso",
       "twilio",
+      "upstash",
     ])
   })
 })

@@ -27,6 +27,7 @@ export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
   "stripe",
   "neon",
   "supabase",
+  "upstash",
 ]
 
 /**
@@ -789,6 +790,25 @@ const platformChecks: Record<string, PlatformCheck> = {
         throw new Error("Neon SELECT 1 returned no rows")
       }
       return "Neon Postgres responded to SELECT 1"
+    },
+  },
+  upstash: {
+    title: "Upstash Redis",
+    icon: "⚡",
+    envKeys: ["UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"],
+    requiredAny: ["UPSTASH_REDIS_REST_URL"],
+    requiredAll: ["UPSTASH_REDIS_REST_TOKEN"],
+    probe: async () => {
+      const url = readEnv("UPSTASH_REDIS_REST_URL")
+      const token = readEnv("UPSTASH_REDIS_REST_TOKEN")
+      if (!url || !token) {
+        throw new Error("Upstash REST URL or token is not set")
+      }
+      return ping(
+        url.replace(/\\/$/, "") + "/ping",
+        { headers: { Authorization: "Bearer " + token } },
+        (status) => status >= 200 && status < 300,
+      )
     },
   },
 }

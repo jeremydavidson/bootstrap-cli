@@ -16,6 +16,7 @@ import { supabaseAdapter } from "./supabase.adapter.js"
 import { telnyxAdapter } from "./telnyx.adapter.js"
 import { tursoAdapter } from "./turso.adapter.js"
 import { twilioAdapter } from "./twilio.adapter.js"
+import { upstashAdapter } from "./upstash.adapter.js"
 
 /**
  * Built-in service adapters keyed by {@link ServiceId}.
@@ -37,6 +38,7 @@ const ADAPTERS = {
   stripe: stripeAdapter,
   neon: neonAdapter,
   supabase: supabaseAdapter,
+  upstash: upstashAdapter,
 } as const satisfies Record<ServiceId, AnyServiceAdapter>
 
 /**
