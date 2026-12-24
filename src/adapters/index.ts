@@ -10,6 +10,7 @@ import { posthogAdapter } from "./posthog.adapter.js"
 import { resendAdapter } from "./resend.adapter.js"
 import { sentryAdapter } from "./sentry.adapter.js"
 import { sesAdapter } from "./ses.adapter.js"
+import { stripeAdapter } from "./stripe.adapter.js"
 import { telnyxAdapter } from "./telnyx.adapter.js"
 import { tursoAdapter } from "./turso.adapter.js"
 import { twilioAdapter } from "./twilio.adapter.js"
@@ -31,6 +32,7 @@ const ADAPTERS = {
   newrelic: newrelicAdapter,
   otlp: otlpAdapter,
   clerk: clerkAdapter,
+  stripe: stripeAdapter,
 } as const satisfies Record<ServiceId, AnyServiceAdapter>
 
 /**

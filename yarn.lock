@@ -945,6 +945,11 @@
   dependencies:
     tslib "^2.6.2"
 
+"@stripe/stripe-js@^10.5.1":
+  version "10.5.1"
+  resolved "https://registry.yarnpkg.com/@stripe/stripe-js/-/stripe-js-10.5.1.tgz#aa75aca770aca653940be251a94eb146bf7eb9fd"
+  integrity sha512-tDWLuYzdwr6r4nFHFPz8M29NZJ6Q0UhJmuqN8+nsWIWCXw29np/7xlmB5P3PC2XEwPbkr7Kf6FTzPV696Umr0g==
+
 "@ts-morph/common@~0.26.0":
   version "0.26.1"
   resolved "https://registry.yarnpkg.com/@ts-morph/common/-/common-0.26.1.tgz#a346188e59d2befe4c71f66a7d626d81b1abe2a8"
@@ -2372,6 +2377,11 @@ strip-literal@^3.0.0:
   integrity sha512-8r3mkIM/2+PpjHoOtiAW8Rg3jJLHaV7xPwG+YRGrv6FP0wwk/toTpATxWYOW0BKdWwl82VT2tFYi5DlROa0Mxg==
   dependencies:
     js-tokens "^9.0.1"
+
+stripe@^23.4.0:
+  version "23.4.0"
+  resolved "https://registry.yarnpkg.com/stripe/-/stripe-23.4.0.tgz#43097e9403be0a65284a132cb4dba454df89857a"
+  integrity sha512-9TCSxe0M1pQheiq1CwF0at7AOLZn3FWQma5KOk3k239jNZRMbknTsMeNPQO2xCxXEzDAoYn9LNznScfroZq91A==
 
 sucrase@^3.35.0:
   version "3.35.1"

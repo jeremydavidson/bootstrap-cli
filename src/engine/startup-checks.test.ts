@@ -50,6 +50,7 @@ describe("startup checks helpers", () => {
     expect(source).toContain("\"metrics\"")
     expect(source).toContain("GRAFANA_OTLP_ENDPOINT")
     expect(source).toContain("NEW_RELIC_OTLP_ENDPOINT")
+    expect(source).toContain("api.stripe.com/v1/account")
     expect(source).toContain("🚀")
     expect(source).toContain("🔐")
   })
@@ -85,7 +86,7 @@ describe("injectStartupChecks", () => {
   it("writes lib modules and instrumentation.ts for an app/ layout", async () => {
     const dir = mkdtempSync(join(tmpdir(), "startup-app-"))
     mkdirSync(join(dir, "app"), { recursive: true })
-    await injectStartupChecks(dir, ["sentry", "brevo"])
+    await injectStartupChecks(dir, ["sentry", "brevo", "stripe"])
 
     const platforms = readFileSync(join(dir, "lib/startup-platforms.ts"), "utf8")
     const checks = readFileSync(join(dir, "lib/startup-checks.ts"), "utf8")
@@ -93,6 +94,7 @@ describe("injectStartupChecks", () => {
 
     expect(platforms).toContain("\"sentry\"")
     expect(platforms).toContain("\"brevo\"")
+    expect(platforms).toContain("\"stripe\"")
     expect(checks).toContain("export async function runStartupChecks")
     expect(instrumentation).toContain("./lib/startup-checks")
     expect(instrumentation).toContain("@sentry/nextjs")

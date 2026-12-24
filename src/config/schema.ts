@@ -8,6 +8,7 @@ export const ServiceCategorySchema = z.enum([
   "email",
   "sms",
   "analytics",
+  "payments",
   "database",
   "uptime",
   "auth",
@@ -35,6 +36,7 @@ export const ServiceIdSchema = z.enum([
   "newrelic",
   "otlp",
   "clerk",
+  "stripe",
 ])
 
 /**
@@ -317,6 +319,23 @@ export const ClerkServiceConfigSchema = z.object({
 export type ClerkServiceConfig = z.infer<typeof ClerkServiceConfigSchema>
 
 /**
+ * Zod schema for Stripe account and optional catalog product options.
+ */
+export const StripeServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  mode: z.enum(["existing", "create"]).default("existing"),
+  publishableKey: z.string().min(1).optional(),
+  productName: z.string().min(1).default("Bootstrap Product"),
+  priceAmount: z.number().int().positive().default(1000),
+  currency: z.string().regex(/^[a-z]{3}$/).default("usd"),
+})
+
+/**
+ * Stripe service settings from bootstrap.config.json.
+ */
+export type StripeServiceConfig = z.infer<typeof StripeServiceConfigSchema>
+
+/**
  * Zod schema for optional per-service master API tokens.
  */
 export const MasterTokensSchema = z.object({
@@ -333,6 +352,7 @@ export const MasterTokensSchema = z.object({
   newrelic: z.string().min(1).optional(),
   otlp: z.string().min(1).optional(),
   clerk: z.string().min(1).optional(),
+  stripe: z.string().min(1).optional(),
 })
 
 /**
@@ -357,6 +377,7 @@ export const ServicesConfigSchema = z.object({
   newrelic: NewRelicServiceConfigSchema.optional(),
   otlp: OtlpServiceConfigSchema.optional(),
   clerk: ClerkServiceConfigSchema.optional(),
+  stripe: StripeServiceConfigSchema.optional(),
 })
 
 /**

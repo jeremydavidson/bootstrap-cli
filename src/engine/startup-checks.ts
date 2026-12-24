@@ -24,6 +24,7 @@ export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
   "grafana",
   "newrelic",
   "clerk",
+  "stripe",
 ]
 
 /**
@@ -725,6 +726,24 @@ const platformChecks: Record<string, PlatformCheck> = {
       }
       return ping(
         "https://api.clerk.com/v1/instance",
+        { headers: { Authorization: "Bearer " + secretKey } },
+        (status) => status >= 200 && status < 300,
+      )
+    },
+  },
+  stripe: {
+    title: "Stripe",
+    icon: "💳",
+    envKeys: ["STRIPE_SECRET_KEY", "NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY"],
+    requiredAny: ["STRIPE_SECRET_KEY"],
+    requiredAll: [],
+    probe: async () => {
+      const secretKey = readEnv("STRIPE_SECRET_KEY")
+      if (!secretKey) {
+        throw new Error("STRIPE_SECRET_KEY is not set")
+      }
+      return ping(
+        "https://api.stripe.com/v1/account",
         { headers: { Authorization: "Bearer " + secretKey } },
         (status) => status >= 200 && status < 300,
       )
