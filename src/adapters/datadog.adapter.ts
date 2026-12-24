@@ -59,6 +59,8 @@ export const datadogAdapter: ServiceAdapter<DatadogAdapterConfig, DatadogSecrets
   async injectCode(targetDir, secrets, config): Promise<void> {
     injectOtelModule(targetDir)
     upsertEnvVars(targetDir, {
+      DATADOG_OTLP_ENDPOINT: secrets.endpoint,
+      DATADOG_OTLP_HEADERS: secrets.headers,
       OTEL_EXPORTER_OTLP_ENDPOINT: secrets.endpoint,
       OTEL_EXPORTER_OTLP_HEADERS: secrets.headers,
       DD_SITE: config.site,

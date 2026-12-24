@@ -686,6 +686,10 @@ function vendorPairs(): Array<{ endpoint: string; headers: string }> {
       endpoint: readEnv("NEW_RELIC_OTLP_ENDPOINT"),
       headers: readEnv("NEW_RELIC_OTLP_HEADERS"),
     },
+    {
+      endpoint: readEnv("DATADOG_OTLP_ENDPOINT"),
+      headers: readEnv("DATADOG_OTLP_HEADERS"),
+    },
   ].filter((pair) => pair.endpoint.length > 0 && pair.headers.length > 0)
 }
 

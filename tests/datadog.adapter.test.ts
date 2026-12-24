@@ -43,6 +43,8 @@ describe("DatadogAdapter", () => {
 
     await datadogAdapter.injectCode(dir, secrets, config)
 
+    expect(readFileSync(join(dir, ".env.local"), "utf8"))
+      .toContain("DATADOG_OTLP_ENDPOINT=https://otlp.datadoghq.com")
     expect(readFileSync(join(dir, "lib/otel.ts"), "utf8"))
       .toContain("registerOTelFromEnv")
   })
