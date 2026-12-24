@@ -73,6 +73,9 @@ implements ServiceAdapter<S3AdapterConfig, S3Secrets> {
   }
 
   async provision(config: S3AdapterConfig, masterToken: string): Promise<S3Secrets> {
+    if (config.appAuthMode === "accessKey" && config.setupAuthMode !== "accessKey") {
+      throw new Error("S3 appAuthMode accessKey requires setupAuthMode accessKey")
+    }
     const client = new S3Client({
       region: config.region,
       credentials: credentials(config, masterToken),
@@ -126,7 +129,15 @@ export const bucketName = process.env.S3_BUCKET_NAME!
 
   async validate(secrets: S3Secrets): Promise<ValidationResult> {
     try {
-      const client = new S3Client({ region: secrets.region })
+      const client = new S3Client({
+        region: secrets.region,
+        credentials: secrets.accessKeyId && secrets.secretAccessKey
+          ? {
+            accessKeyId: secrets.accessKeyId,
+            secretAccessKey: secrets.secretAccessKey,
+          }
+          : undefined,
+      })
       await client.send(new HeadBucketCommand({ Bucket: secrets.bucketName }))
       return { success: true, details: `Verified S3 bucket ${secrets.bucketName}` }
     } catch (error) {

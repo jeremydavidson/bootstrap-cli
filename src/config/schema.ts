@@ -442,7 +442,8 @@ export type R2ServiceConfig = z.infer<typeof R2ServiceConfigSchema>
  */
 export const S3ServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
-  bucketName: z.string().min(3).max(63),
+  bucketName: z.string().min(3).max(63)
+    .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/),
   region: z.string().min(1).default("us-east-1"),
   setupAuthMode: z.enum(["accessKey", "profile", "default"]).default("default"),
   appAuthMode: z.enum(["accessKey", "default"]).default("default"),

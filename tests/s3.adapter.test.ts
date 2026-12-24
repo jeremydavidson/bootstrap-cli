@@ -24,6 +24,16 @@ describe("S3Adapter", () => {
     }, "")).rejects.toThrow("accessKey setup requires")
   })
 
+  it("rejects app static credentials with non-static setup", async () => {
+    await expect(new S3Adapter().provision({
+      enabled: true,
+      bucketName: "web-assets",
+      region: "us-east-1",
+      setupAuthMode: "default",
+      appAuthMode: "accessKey",
+    }, "token-placeholder")).rejects.toThrow("requires setupAuthMode")
+  })
+
   it("builds walkthrough data", async () => {
     const walkthrough = await new S3Adapter().getWalkthroughData({
       bucketName: "web-assets",
@@ -84,5 +94,21 @@ describe("S3Adapter", () => {
 
     expect(result.success).toBe(true)
     expect(send).toHaveBeenCalledTimes(3)
+  })
+
+  it("provisions static app credentials", async () => {
+    send.mockClear()
+    send.mockResolvedValue({})
+    const secrets = await new S3Adapter().provision({
+      enabled: true,
+      bucketName: "web-assets",
+      region: "us-east-1",
+      setupAuthMode: "accessKey",
+      appAuthMode: "accessKey",
+      accessKeyId: "access-key-placeholder",
+    }, "secret-key-placeholder")
+
+    expect(secrets.accessKeyId).toBe("access-key-placeholder")
+    expect(secrets.secretAccessKey).toBe("secret-key-placeholder")
   })
 })
