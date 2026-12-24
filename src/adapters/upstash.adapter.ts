@@ -26,18 +26,17 @@ implements ServiceAdapter<UpstashAdapterConfig, UpstashSecrets> {
   async promptOptions(): Promise<UpstashAdapterConfig> {
     const { text } = await import("@clack/prompts")
     const restUrl = await text({ message: "Upstash Redis REST URL" })
-    const restToken = await text({ message: "Upstash Redis REST token" })
-    if (typeof restUrl !== "string" || typeof restToken !== "string") {
+    if (typeof restUrl !== "string") {
       throw new Error("Cancelled")
     }
-    return { enabled: true, restUrl, restToken }
+    return { enabled: true, restUrl }
   }
 
   async provision(
     config: UpstashAdapterConfig,
     masterToken: string,
   ): Promise<UpstashSecrets> {
-    const restToken = config.restToken || masterToken.trim()
+    const restToken = masterToken.trim()
     if (!restToken) {
       throw new Error("Upstash REST token is empty")
     }

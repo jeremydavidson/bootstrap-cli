@@ -12,13 +12,12 @@ afterEach(() => {
 const config = {
   enabled: true,
   restUrl: "https://example.upstash.io/",
-  restToken: "token-placeholder",
 }
 
 describe("UpstashAdapter", () => {
   it("normalizes the REST URL", async () => {
     const adapter = new UpstashAdapter()
-    const secrets = await adapter.provision(config, "")
+    const secrets = await adapter.provision(config, "token-placeholder")
     expect(secrets.restUrl).toBe("https://example.upstash.io")
   })
 
@@ -29,6 +28,7 @@ describe("UpstashAdapter", () => {
     const result = await new UpstashAdapter().validate({
       ...config,
       restUrl: "https://example.upstash.io",
+      restToken: "token-placeholder",
     }, config)
 
     expect(result.success).toBe(true)
@@ -44,6 +44,7 @@ describe("UpstashAdapter", () => {
     const result = await new UpstashAdapter().validate({
       ...config,
       restUrl: "https://example.upstash.io",
+      restToken: "token-placeholder",
     }, config)
     expect(result.success).toBe(false)
     expect(result.details).toContain("ERR")
@@ -52,7 +53,6 @@ describe("UpstashAdapter", () => {
   it("rejects an empty REST token", async () => {
     await expect(new UpstashAdapter().provision({
       ...config,
-      restToken: "",
     }, "")).rejects.toThrow("token is empty")
   })
 })

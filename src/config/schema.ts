@@ -375,8 +375,8 @@ export type SupabaseServiceConfig = z.infer<typeof SupabaseServiceConfigSchema>
  */
 export const UpstashServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
-  restUrl: z.string().url(),
-  restToken: z.string().min(1),
+  restUrl: z.string().url()
+    .refine((value) => value.startsWith("https://"), "Use an HTTPS Upstash REST URL"),
 })
 
 /**
