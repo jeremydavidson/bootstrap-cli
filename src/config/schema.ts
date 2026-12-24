@@ -42,6 +42,7 @@ export const ServiceIdSchema = z.enum([
   "upstash",
   "better-auth",
   "datadog",
+  "r2",
 ])
 
 /**
@@ -419,6 +420,21 @@ export const DatadogServiceConfigSchema = z.object({
 export type DatadogServiceConfig = z.infer<typeof DatadogServiceConfigSchema>
 
 /**
+ * Zod schema for a Cloudflare R2 bucket.
+ */
+export const R2ServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  accountId: z.string().min(1),
+  bucketName: z.string().min(1).regex(/^[a-z0-9][a-z0-9-]*$/),
+  endpoint: z.string().url().optional(),
+})
+
+/**
+ * Cloudflare R2 service settings from bootstrap.config.json.
+ */
+export type R2ServiceConfig = z.infer<typeof R2ServiceConfigSchema>
+
+/**
  * Zod schema for optional per-service master API tokens.
  */
 export const MasterTokensSchema = z.object({
@@ -441,6 +457,7 @@ export const MasterTokensSchema = z.object({
   upstash: z.string().min(1).optional(),
   "better-auth": z.string().min(1).optional(),
   datadog: z.string().min(1).optional(),
+  r2: z.string().min(1).optional(),
 })
 
 /**
@@ -471,6 +488,7 @@ export const ServicesConfigSchema = z.object({
   upstash: UpstashServiceConfigSchema.optional(),
   "better-auth": BetterAuthServiceConfigSchema.optional(),
   datadog: DatadogServiceConfigSchema.optional(),
+  r2: R2ServiceConfigSchema.optional(),
 })
 
 /**

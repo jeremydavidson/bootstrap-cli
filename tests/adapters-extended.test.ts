@@ -85,6 +85,7 @@ describe("adapter registry", () => {
       "newrelic",
       "otlp",
       "posthog",
+      "r2",
       "resend",
       "sentry",
       "ses",
