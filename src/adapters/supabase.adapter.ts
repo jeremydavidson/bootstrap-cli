@@ -84,7 +84,10 @@ implements ServiceAdapter<SupabaseAdapterConfig, SupabaseSecrets> {
     const nextPackage = existsSync(`${targetDir}/package.json`)
       ? readFileSync(`${targetDir}/package.json`, "utf8")
       : ""
-    const entrypointName = /["']next["']\s*:\s*["'][^"']*16(?:\D|$)/.test(nextPackage)
+    const nextVersion = nextPackage.match(
+      /["']next["']\s*:\s*["'][^"']*?(\d+)/,
+    )?.[1]
+    const entrypointName = nextVersion === "16"
       ? "proxy.ts"
       : "middleware.ts"
     const existingEntrypoint = [
