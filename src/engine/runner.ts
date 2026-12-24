@@ -61,6 +61,19 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
 }
 
+function packagesForService(
+  id: ServiceId,
+  packages: string[],
+  config: Record<string, unknown>,
+): string[] {
+  if (id !== "vercel-analytics") {
+    return packages
+  }
+  return packages.filter((name) =>
+    (name === "@vercel/analytics" && config.analytics !== false)
+      || (name === "@vercel/speed-insights" && config.speedInsights !== false))
+}
+
 /**
  * Injects ion label into the target app.
  */
@@ -154,6 +167,7 @@ export async function runBootstrap(
       || (id === "s3"
         && "setupAuthMode" in serviceConfig
         && serviceConfig.setupAuthMode !== "accessKey")
+      || id === "vercel-analytics"
     if (!token && !allowsTokenlessProvisioning) {
       recordFailure(id, adapter.name, "provision", `Missing master token for service "${id}"`)
       continue
@@ -162,7 +176,7 @@ export async function runBootstrap(
     if (dryRun) {
       logger.info(`[dry-run] Would provision ${adapter.name}`)
       secretsByService[id] = { dryRun: true }
-      packages.push(...adapter.packages)
+      packages.push(...packagesForService(id, adapter.packages, serviceConfig as Record<string, unknown>))
       provisioned.push(id)
       recordSuccess(id, "provision", "dry-run skipped live provisioning")
       continue
@@ -171,7 +185,7 @@ export async function runBootstrap(
     try {
       const secrets = await adapter.provision(serviceConfig, token ?? "")
       secretsByService[id] = secrets as Record<string, unknown>
-      packages.push(...adapter.packages)
+      packages.push(...packagesForService(id, adapter.packages, serviceConfig as Record<string, unknown>))
       provisioned.push(id)
       recordSuccess(id, "provision", "Provisioned successfully")
       logger.success(`Provisioned ${adapter.name}`)

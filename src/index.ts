@@ -155,6 +155,9 @@ async function promptInteractiveConfig(
       && serviceConfig.setupAuthMode !== "accessKey") {
       continue
     }
+    if (id === "vercel-analytics") {
+      continue
+    }
     tokens[id] = adapter.promptMasterToken
       ? await adapter.promptMasterToken(serviceConfig)
       : await promptToken()
@@ -638,7 +641,8 @@ export async function main(argv = process.argv): Promise<void> {
             if (!service || service.enabled === false) {
               return true
             }
-            if (id === "clerk" || id === "neon" || id === "better-auth") {
+            if (id === "clerk" || id === "neon" || id === "better-auth"
+              || id === "vercel-analytics") {
               return true
             }
             return id === "s3"
