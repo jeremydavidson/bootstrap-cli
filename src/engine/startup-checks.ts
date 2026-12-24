@@ -23,6 +23,7 @@ export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
   "turso",
   "grafana",
   "newrelic",
+  "clerk",
 ]
 
 /**
@@ -709,6 +710,24 @@ const platformChecks: Record<string, PlatformCheck> = {
         throw new Error("New Relic OTLP endpoint or ingest key is not set")
       }
       return pingOtlp(endpoint, headers, "startup-check newrelic")
+    },
+  },
+  clerk: {
+    title: "Clerk",
+    icon: "🔐",
+    envKeys: ["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "CLERK_SECRET_KEY"],
+    requiredAny: [],
+    requiredAll: ["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "CLERK_SECRET_KEY"],
+    probe: async () => {
+      const secretKey = readEnv("CLERK_SECRET_KEY")
+      if (!secretKey) {
+        throw new Error("CLERK_SECRET_KEY is not set")
+      }
+      return ping(
+        "https://api.clerk.com/v1/instance",
+        { headers: { Authorization: "Bearer " + secretKey } },
+        (status) => status >= 200 && status < 300,
+      )
     },
   },
 }

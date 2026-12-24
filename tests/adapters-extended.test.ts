@@ -77,6 +77,7 @@ describe("adapter registry", () => {
     expect(adapters.map((a) => a.id).sort()).toEqual([
       "betterstack",
       "brevo",
+      "clerk",
       "grafana",
       "newrelic",
       "otlp",

@@ -17,6 +17,7 @@ export const HARNESS_PLATFORM_IDS = [
   "turso",
   "grafana",
   "newrelic",
+  "clerk",
 ] as const
 
 /**
@@ -46,6 +47,7 @@ const PLATFORMS = [
   { id: "turso", label: "Turso" },
   { id: "grafana", label: "Grafana" },
   { id: "newrelic", label: "New Relic" },
+  { id: "clerk", label: "Clerk" },
 ] as const
 
 /**
@@ -161,6 +163,11 @@ const PLATFORMS = [
     id: "newrelic",
     label: "New Relic",
     proof: "OpenTelemetry traces over OTLP/HTTP",
+  },
+  {
+    id: "clerk",
+    label: "Clerk",
+    proof: "Authentication API connectivity",
   },
 ] as const
 
@@ -362,6 +369,19 @@ const PLATFORMS = {
       "The service under APM & Services → Services - OpenTelemetry (not classic Applications, which is the APM agent).",
       "A log in Logs and http.server.request.duration in Metrics after the proof buttons.",
       "If env vars are missing, the banner lists NEW_RELIC_OTLP_ENDPOINT and NEW_RELIC_OTLP_HEADERS.",
+    ],
+  },
+  clerk: {
+    eyebrow: "Authentication",
+    title: "Clerk",
+    summary:
+      "Verify the Clerk instance API from the generated Route Handler. The page uses fetch only and never exposes the secret key to the browser.",
+    dashboardHref: "https://dashboard.clerk.com",
+    dashboardLabel: "Open Clerk dashboard",
+    lookFor: [
+      "A successful Clerk instance API response from the server.",
+      "The configured publishable key is present in NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY.",
+      "If env vars are missing, the banner lists NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY and CLERK_SECRET_KEY.",
     ],
   },
 } as const
@@ -847,6 +867,17 @@ function PlatformActions({
     )
   }
 
+  if (platform === "clerk") {
+    return (
+      <ProofButton
+        label="Verify Clerk instance"
+        hint="Calls the Clerk Backend API from the Route Handler using CLERK_SECRET_KEY."
+        disabled={!configured}
+        onRun={() => postProof("clerk", "verify-instance")}
+      />
+    )
+  }
+
   return (
     <ProofButton
       label="Run SELECT 1"
@@ -891,7 +922,7 @@ export default function PlatformLabPage() {
           Unknown platform
         </h1>
         <p className="mt-3 text-sm text-zinc-600 dark:text-zinc-400">
-          Use the header to open Sentry, PostHog, Resend, Brevo, Twilio, Telnyx, Better Stack, Turso, Grafana, or New Relic.
+          Use the header to open Sentry, PostHog, Resend, Brevo, Twilio, Telnyx, Better Stack, Turso, Grafana, New Relic, or Clerk.
         </p>
       </div>
     )

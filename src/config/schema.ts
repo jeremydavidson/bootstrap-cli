@@ -10,6 +10,7 @@ export const ServiceCategorySchema = z.enum([
   "analytics",
   "database",
   "uptime",
+  "auth",
 ])
 
 /**
@@ -33,6 +34,7 @@ export const ServiceIdSchema = z.enum([
   "grafana",
   "newrelic",
   "otlp",
+  "clerk",
 ])
 
 /**
@@ -296,6 +298,25 @@ export const OtlpServiceConfigSchema = z.object({
 export type OtlpServiceConfig = z.infer<typeof OtlpServiceConfigSchema>
 
 /**
+ * Zod schema for Clerk application and instance options.
+ */
+export const ClerkServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  mode: z.enum(["create", "existing"]).default("create"),
+  applicationName: z.string().min(1).default("bootstrap-cli"),
+  applicationId: z.string().min(1).optional(),
+  instanceId: z.string().min(1).optional(),
+  domain: z.string().min(1).optional(),
+  template: z.string().min(1).optional(),
+  publishableKey: z.string().min(1).optional(),
+})
+
+/**
+ * Clerk service settings from bootstrap.config.json.
+ */
+export type ClerkServiceConfig = z.infer<typeof ClerkServiceConfigSchema>
+
+/**
  * Zod schema for optional per-service master API tokens.
  */
 export const MasterTokensSchema = z.object({
@@ -311,6 +332,7 @@ export const MasterTokensSchema = z.object({
   grafana: z.string().min(1).optional(),
   newrelic: z.string().min(1).optional(),
   otlp: z.string().min(1).optional(),
+  clerk: z.string().min(1).optional(),
 })
 
 /**
@@ -334,6 +356,7 @@ export const ServicesConfigSchema = z.object({
   grafana: GrafanaServiceConfigSchema.optional(),
   newrelic: NewRelicServiceConfigSchema.optional(),
   otlp: OtlpServiceConfigSchema.optional(),
+  clerk: ClerkServiceConfigSchema.optional(),
 })
 
 /**

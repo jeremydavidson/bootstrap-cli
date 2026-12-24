@@ -143,7 +143,11 @@ export async function runBootstrap(
     }
 
     const token = tokens[id]
-    if (!token) {
+    const allowsTokenlessProvisioning =
+      id === "clerk"
+      && "mode" in serviceConfig
+      && serviceConfig.mode === "create"
+    if (!token && !allowsTokenlessProvisioning) {
       recordFailure(id, adapter.name, "provision", `Missing master token for service "${id}"`)
       continue
     }
@@ -158,7 +162,7 @@ export async function runBootstrap(
     }
 
     try {
-      const secrets = await adapter.provision(serviceConfig, token)
+      const secrets = await adapter.provision(serviceConfig, token ?? "")
       secretsByService[id] = secrets as Record<string, unknown>
       packages.push(...adapter.packages)
       provisioned.push(id)
