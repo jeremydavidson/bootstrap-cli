@@ -63,12 +63,19 @@ implements ServiceAdapter<S3AdapterConfig, S3Secrets> {
     if (typeof bucketName !== "string" || typeof region !== "string" || typeof setupAuthMode !== "string") {
       throw new Error("Cancelled")
     }
+    const profile = setupAuthMode === "profile"
+      ? await text({ message: "AWS shared profile name", initialValue: "default" })
+      : undefined
+    if (profile !== undefined && typeof profile !== "string") {
+      throw new Error("Cancelled")
+    }
     return {
       enabled: true,
       bucketName,
       region,
       setupAuthMode: setupAuthMode as S3AdapterConfig["setupAuthMode"],
       appAuthMode: "default",
+      profile,
     }
   }
 

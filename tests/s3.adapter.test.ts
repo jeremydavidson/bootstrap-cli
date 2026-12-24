@@ -6,9 +6,19 @@ import { describe, expect, it, vi } from "vitest"
 
 const { send } = vi.hoisted(() => ({ send: vi.fn() }))
 vi.mock("@aws-sdk/client-s3", () => ({
-  S3Client: vi.fn(() => ({ send })),
-  HeadBucketCommand: vi.fn((input) => input),
-  CreateBucketCommand: vi.fn((input) => input),
+  S3Client: class {
+    send = send
+  },
+  HeadBucketCommand: class {
+    constructor(input: unknown) {
+      Object.assign(this, input)
+    }
+  },
+  CreateBucketCommand: class {
+    constructor(input: unknown) {
+      Object.assign(this, input)
+    }
+  },
 }))
 
 import { S3Adapter } from "../src/adapters/s3.adapter.js"

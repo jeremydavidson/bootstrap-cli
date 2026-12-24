@@ -536,7 +536,7 @@ export const BootstrapConfigSchema = z.object({
     nextApps: z.array(z.string().min(1)).optional(),
     upgradeNext: z.boolean().default(false),
     allowUnsupportedNext: z.boolean().default(false),
-  }).prefault({}),
+  }).default({}),
 })
 
 /**
