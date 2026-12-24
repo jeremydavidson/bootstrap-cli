@@ -64,9 +64,22 @@ implements ServiceAdapter<S3AdapterConfig, S3Secrets> {
       throw new Error("Cancelled")
     }
     const profile = setupAuthMode === "profile"
-      ? await text({ message: "AWS shared profile name", initialValue: "default" })
+      ? await text({
+        message: "AWS shared profile name",
+        initialValue: "default",
+        validate: (value) => value.length > 0 ? undefined : "Required",
+      })
       : undefined
     if (profile !== undefined && typeof profile !== "string") {
+      throw new Error("Cancelled")
+    }
+    const accessKeyId = setupAuthMode === "accessKey"
+      ? await text({
+        message: "AWS access key ID",
+        validate: (value) => value.length > 0 ? undefined : "Required",
+      })
+      : undefined
+    if (accessKeyId !== undefined && typeof accessKeyId !== "string") {
       throw new Error("Cancelled")
     }
     return {
@@ -76,6 +89,7 @@ implements ServiceAdapter<S3AdapterConfig, S3Secrets> {
       setupAuthMode: setupAuthMode as S3AdapterConfig["setupAuthMode"],
       appAuthMode: "default",
       profile,
+      accessKeyId,
     }
   }
 

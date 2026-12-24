@@ -148,6 +148,13 @@ async function promptInteractiveConfig(
 
     const serviceConfig = await adapter.promptOptions()
     services[id] = serviceConfig
+    if (id === "s3"
+      && typeof serviceConfig === "object"
+      && serviceConfig !== null
+      && "setupAuthMode" in serviceConfig
+      && serviceConfig.setupAuthMode !== "accessKey") {
+      continue
+    }
     tokens[id] = adapter.promptMasterToken
       ? await adapter.promptMasterToken(serviceConfig)
       : await promptToken()
