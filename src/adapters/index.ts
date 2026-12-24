@@ -10,6 +10,7 @@ import { neonAdapter } from "./neon.adapter.js"
 import { newrelicAdapter } from "./newrelic.adapter.js"
 import { otlpAdapter } from "./otlp.adapter.js"
 import { posthogAdapter } from "./posthog.adapter.js"
+import { r2Adapter } from "./r2.adapter.js"
 import { resendAdapter } from "./resend.adapter.js"
 import { sentryAdapter } from "./sentry.adapter.js"
 import { sesAdapter } from "./ses.adapter.js"
@@ -27,6 +28,7 @@ const ADAPTERS = {
   sentry: sentryAdapter,
   posthog: posthogAdapter,
   resend: resendAdapter,
+  r2: r2Adapter,
   brevo: brevoAdapter,
   ses: sesAdapter,
   twilio: twilioAdapter,
