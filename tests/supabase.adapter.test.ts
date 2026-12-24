@@ -34,6 +34,8 @@ describe("SupabaseAdapter", () => {
       .toContain("createServerClient")
     expect(readFileSync(join(dir, "lib/supabase/middleware.ts"), "utf8"))
       .toContain("updateSupabaseSession")
+    expect(readFileSync(join(dir, "middleware.ts"), "utf8"))
+      .toContain("export async function middleware")
   })
 
   it("validates the Supabase auth endpoint", async () => {

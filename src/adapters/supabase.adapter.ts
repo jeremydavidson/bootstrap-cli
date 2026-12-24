@@ -1,3 +1,5 @@
+import { existsSync } from "node:fs"
+
 import type {
   SupabaseServiceConfig,
   ValidationResult,
@@ -132,6 +134,25 @@ export async function updateSupabaseSession(request: NextRequest) {
   )
   await supabase.auth.getUser()
   return response
+}
+`,
+    )
+    const rootMiddleware = existsSync(`${targetDir}/proxy.ts`) ? "proxy.ts" : "middleware.ts"
+    if (existsSync(`${targetDir}/${rootMiddleware}`)) {
+      throw new Error(
+        `${rootMiddleware} already exists; import updateSupabaseSession into it manually`,
+      )
+    }
+    writeBoilerplate(
+      targetDir,
+      rootMiddleware,
+      `import type { NextRequest } from "next/server"
+import { updateSupabaseSession } from "./lib/supabase/middleware"
+
+export async function ${rootMiddleware === "proxy.ts" ? "proxy" : "middleware"}(
+  request: NextRequest,
+) {
+  return updateSupabaseSession(request)
 }
 `,
     )
