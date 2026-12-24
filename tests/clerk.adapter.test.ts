@@ -287,7 +287,7 @@ describe("ClerkAdapter", () => {
     expect(result.details).toContain("HTTP 401")
   })
 
-  it("reports an unreachable Clerk instance without an id", async () => {
+  it("rejects a Clerk instance response without an id", async () => {
     globalThis.fetch = vi.fn().mockResolvedValue(new Response(JSON.stringify({
       object: "error",
     }), { status: 200 })) as typeof fetch
@@ -302,7 +302,7 @@ describe("ClerkAdapter", () => {
       applicationName: "web",
     })
 
-    expect(result.success).toBe(true)
+    expect(result.success).toBe(false)
     expect(result.details).toContain("reachable")
   })
 

@@ -373,7 +373,7 @@ export const config = {
         },
       )
       return {
-        success: Boolean(instance.id || instance.object),
+        success: Boolean(instance.id),
         details: instance.id
           ? `Verified Clerk instance ${instance.id} is reachable`
           : "Clerk instance is reachable",
