@@ -150,6 +150,7 @@ export async function runBootstrap(
       || (id === "neon"
         && "connectionString" in serviceConfig
         && typeof serviceConfig.connectionString === "string")
+      || id === "better-auth"
     if (!token && !allowsTokenlessProvisioning) {
       recordFailure(id, adapter.name, "provision", `Missing master token for service "${id}"`)
       continue

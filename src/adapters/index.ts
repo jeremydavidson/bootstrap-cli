@@ -1,5 +1,6 @@
 import type { ServiceId } from "../config/schema.js"
 import type { AnyServiceAdapter } from "./base.js"
+import { betterAuthAdapter } from "./better-auth.adapter.js"
 import { betterstackAdapter } from "./betterstack.adapter.js"
 import { brevoAdapter } from "./brevo.adapter.js"
 import { clerkAdapter } from "./clerk.adapter.js"
@@ -30,6 +31,7 @@ const ADAPTERS = {
   twilio: twilioAdapter,
   telnyx: telnyxAdapter,
   betterstack: betterstackAdapter,
+  "better-auth": betterAuthAdapter,
   turso: tursoAdapter,
   grafana: grafanaAdapter,
   newrelic: newrelicAdapter,

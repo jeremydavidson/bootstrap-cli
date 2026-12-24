@@ -40,6 +40,7 @@ export const ServiceIdSchema = z.enum([
   "neon",
   "supabase",
   "upstash",
+  "better-auth",
 ])
 
 /**
@@ -385,6 +386,25 @@ export const UpstashServiceConfigSchema = z.object({
 export type UpstashServiceConfig = z.infer<typeof UpstashServiceConfigSchema>
 
 /**
+ * Zod schema for Better Auth application configuration.
+ */
+export const BetterAuthServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  databaseUrl: z.string().url()
+    .refine(
+      (value) => value.startsWith("postgres://") || value.startsWith("postgresql://"),
+      "Use a Postgres database URL",
+    ),
+  baseUrl: z.string().url().optional(),
+  appName: z.string().min(1).default("Bootstrap App"),
+})
+
+/**
+ * Better Auth service settings from bootstrap.config.json.
+ */
+export type BetterAuthServiceConfig = z.infer<typeof BetterAuthServiceConfigSchema>
+
+/**
  * Zod schema for optional per-service master API tokens.
  */
 export const MasterTokensSchema = z.object({
@@ -405,6 +425,7 @@ export const MasterTokensSchema = z.object({
   neon: z.string().min(1).optional(),
   supabase: z.string().min(1).optional(),
   upstash: z.string().min(1).optional(),
+  "better-auth": z.string().min(1).optional(),
 })
 
 /**
@@ -433,6 +454,7 @@ export const ServicesConfigSchema = z.object({
   neon: NeonServiceConfigSchema.optional(),
   supabase: SupabaseServiceConfigSchema.optional(),
   upstash: UpstashServiceConfigSchema.optional(),
+  "better-auth": BetterAuthServiceConfigSchema.optional(),
 })
 
 /**
