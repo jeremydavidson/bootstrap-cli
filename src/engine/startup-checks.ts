@@ -28,6 +28,7 @@ export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
   "neon",
   "supabase",
   "upstash",
+  "cloudflare-r2",
 ]
 
 /**
@@ -807,6 +808,44 @@ const platformChecks: Record<string, PlatformCheck> = {
       return ping(
         url.replace(/\\/$/, "") + "/ping",
         { headers: { Authorization: "Bearer " + token } },
+        (status) => status >= 200 && status < 300,
+      )
+    },
+  },
+  "cloudflare-r2": {
+    title: "Cloudflare R2",
+    icon: "☁️",
+    envKeys: [
+      "CLOUDFLARE_ACCOUNT_ID",
+      "CLOUDFLARE_R2_BUCKET",
+      "CLOUDFLARE_API_TOKEN",
+      "CLOUDFLARE_R2_JURISDICTION",
+    ],
+    requiredAny: [],
+    requiredAll: [
+      "CLOUDFLARE_ACCOUNT_ID",
+      "CLOUDFLARE_R2_BUCKET",
+      "CLOUDFLARE_API_TOKEN",
+    ],
+    probe: async () => {
+      const accountId = readEnv("CLOUDFLARE_ACCOUNT_ID")
+      const bucket = readEnv("CLOUDFLARE_R2_BUCKET")
+      const token = readEnv("CLOUDFLARE_API_TOKEN")
+      if (!accountId || !bucket || !token) {
+        throw new Error("Cloudflare R2 account, bucket, or API token is not set")
+      }
+      const jurisdiction = readEnv("CLOUDFLARE_R2_JURISDICTION")
+      return ping(
+        "https://api.cloudflare.com/client/v4/accounts/" + accountId
+          + "/r2/buckets/" + encodeURIComponent(bucket),
+        {
+          headers: {
+            Authorization: "Bearer " + token,
+            ...(jurisdiction && jurisdiction !== "default"
+              ? { "cf-r2-jurisdiction": jurisdiction }
+              : {}),
+          },
+        },
         (status) => status >= 200 && status < 300,
       )
     },

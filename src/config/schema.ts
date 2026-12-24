@@ -41,6 +41,7 @@ export const ServiceIdSchema = z.enum([
   "supabase",
   "upstash",
   "better-auth",
+  "cloudflare-r2",
 ])
 
 /**
@@ -386,6 +387,26 @@ export const UpstashServiceConfigSchema = z.object({
 export type UpstashServiceConfig = z.infer<typeof UpstashServiceConfigSchema>
 
 /**
+ * Zod schema for a Cloudflare R2 bucket.
+ */
+export const CloudflareR2ServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  accountId: z.string().regex(/^[a-f0-9]{32}$/i, "Use a 32-character Cloudflare account ID"),
+  bucketName: z.string().regex(
+    /^[a-z0-9](?:[a-z0-9-]{1,62}[a-z0-9])$/,
+    "Use 3-64 lowercase letters, numbers, and hyphens",
+  ),
+  locationHint: z.enum(["apac", "eeur", "enam", "weur", "wnam", "oc"]).optional(),
+  storageClass: z.enum(["Standard", "InfrequentAccess"]).default("Standard"),
+  jurisdiction: z.enum(["default", "eu", "us", "fedramp", "fedramp-high"]).default("default"),
+})
+
+/**
+ * Cloudflare R2 bucket settings from bootstrap.config.json.
+ */
+export type CloudflareR2ServiceConfig = z.infer<typeof CloudflareR2ServiceConfigSchema>
+
+/**
  * Zod schema for Better Auth application configuration.
  */
 export const BetterAuthServiceConfigSchema = z.object({
@@ -426,6 +447,7 @@ export const MasterTokensSchema = z.object({
   supabase: z.string().min(1).optional(),
   upstash: z.string().min(1).optional(),
   "better-auth": z.string().min(1).optional(),
+  "cloudflare-r2": z.string().min(1).optional(),
 })
 
 /**
@@ -455,6 +477,7 @@ export const ServicesConfigSchema = z.object({
   supabase: SupabaseServiceConfigSchema.optional(),
   upstash: UpstashServiceConfigSchema.optional(),
   "better-auth": BetterAuthServiceConfigSchema.optional(),
+  "cloudflare-r2": CloudflareR2ServiceConfigSchema.optional(),
 })
 
 /**

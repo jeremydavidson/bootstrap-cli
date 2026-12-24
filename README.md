@@ -81,6 +81,7 @@ bootstrap-cli --config ./bootstrap.config.json --non-interactive
 - **Turso** — create database, retrieve connection URI + auth token
 - **Grafana Cloud** — look up (or create) a stack, mint an OTLP write token, inject `@vercel/otel` over OTLP/HTTP for traces, logs, and metrics
 - **New Relic** — create or reuse an ingest license key, inject the same OpenTelemetry SDK targeting New Relic’s OTLP traces/logs/metrics endpoints
+- **Cloudflare R2** — create or reuse a bucket, inject server-side object helpers, and validate an object round-trip through the Cloudflare API
 
 ## CLI flags
 
@@ -208,6 +209,7 @@ bootstrap-cli --config ./bootstrap.config.json --non-interactive --upgrade-next
 - **Telnyx** master token is an API v2 key (`KEY…`). The CLI creates or reuses a messaging profile, then reuses or orders a number. Optional `testPhone` sends a validation SMS. Env: `TELNYX_API_KEY`, `TELNYX_PHONE_NUMBER`, `TELNYX_MESSAGING_PROFILE_ID`.
 - **Clerk** uses a Platform API token to create or reuse an application and development instance. Without one, create mode provisions an accountless development application and returns a claim URL. Existing mode also accepts an instance secret key. Env: `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`.
 - **Brevo DNS** can be applied via a Cloudflare **API token** (`Zone:Read` + `DNS:Edit`). Set `CLOUDFLARE_API_TOKEN` / `cloudflareApiToken`, or let the CLI open the token-create page and paste once. Records come from `GET /v3/senders/domains/{domain}` plus generated branded-subdomain CNAMEs. Copy/paste DNS is printed only when Cloudflare is skipped.
+- **Cloudflare R2** uses a Cloudflare API token with R2 bucket/object permissions. Set it in `tokens.cloudflare-r2` or `CLOUDFLARE_API_TOKEN`; the generated server helper uses the Cloudflare REST object API and never exposes the token to browser code.
 - **Brevo authorised IPs**: if Brevo returns HTTP 401 about an unrecognized IP, that is an allowlist block (not a bad API key). The CLI opens [Authorised IPs](https://app.brevo.com/security/authorised_ips), asks you to add the IP, and retries after you confirm.
 - **Brevo existing domains**: the CLI asks for the Brevo API key before domain prompts. If the entered domain is already authenticated, it confirms reuse, skips DNS/Cloudflare/branding questions, and only wires the project (`mode: "existing"`).
 - **Brevo records** come from `GET /v3/senders/domains/{domain}`: `brevo_code`, `dmarc_record`, and either a legacy TXT `dkim_record` or CNAME `dkim1Record` / `dkim2Record`. The public API does not return branded-subdomain CNAMEs; those are generated from Brevo's documented pattern (`{prefix}-{domain}.brand.brevosend.com`, plus `r.` and `img.`). Set `brandedSubdomain` (for example `mail` or `hello`) or leave it unset to use the from-email local part.

@@ -59,6 +59,13 @@
       "messagingProfileName": "bootstrap-cli",
       "testPhone": "+15557654321"
     },
+    "cloudflare-r2": {
+      "enabled": false,
+      "accountId": "0123456789abcdef0123456789abcdef",
+      "bucketName": "my-app-assets",
+      "storageClass": "Standard",
+      "jurisdiction": "default"
+    },
     "betterstack": {
       "enabled": true,
       "monitorUrl": "https://example.com/health",
@@ -125,6 +132,7 @@
     "ses": "aws-default",
     "twilio": "REPLACE_ME",
     "telnyx": "REPLACE_ME",
+    "cloudflare-r2": "REPLACE_ME",
     "betterstack": "REPLACE_ME",
     "turso": "REPLACE_ME",
     "grafana": "REPLACE_ME",

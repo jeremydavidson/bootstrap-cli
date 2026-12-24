@@ -67,6 +67,7 @@ const TOKEN_HINTS: Partial<Record<ServiceId, string>> = {
   newrelic: "User API key to create an ingest key, or an ingest license key in existing mode",
   otlp: "Optional bearer token; custom headers can be supplied in config",
   clerk: "Clerk Platform API token, or a Clerk instance secret key in existing mode",
+  "cloudflare-r2": "Cloudflare API token with R2 Storage permissions",
 }
 
 /**

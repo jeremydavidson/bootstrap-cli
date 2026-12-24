@@ -79,6 +79,7 @@ describe("adapter registry", () => {
       "betterstack",
       "brevo",
       "clerk",
+      "cloudflare-r2",
       "grafana",
       "neon",
       "newrelic",

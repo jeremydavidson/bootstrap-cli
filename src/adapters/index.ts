@@ -4,6 +4,7 @@ import { betterAuthAdapter } from "./better-auth.adapter.js"
 import { betterstackAdapter } from "./betterstack.adapter.js"
 import { brevoAdapter } from "./brevo.adapter.js"
 import { clerkAdapter } from "./clerk.adapter.js"
+import { cloudflareR2Adapter } from "./cloudflare-r2.adapter.js"
 import { grafanaAdapter } from "./grafana.adapter.js"
 import { neonAdapter } from "./neon.adapter.js"
 import { newrelicAdapter } from "./newrelic.adapter.js"
@@ -41,6 +42,7 @@ const ADAPTERS = {
   neon: neonAdapter,
   supabase: supabaseAdapter,
   upstash: upstashAdapter,
+  "cloudflare-r2": cloudflareR2Adapter,
 } as const satisfies Record<ServiceId, AnyServiceAdapter>
 
 /**
