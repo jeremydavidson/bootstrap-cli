@@ -37,6 +37,7 @@ export const ServiceIdSchema = z.enum([
   "otlp",
   "clerk",
   "stripe",
+  "neon",
 ])
 
 /**
@@ -336,6 +337,22 @@ export const StripeServiceConfigSchema = z.object({
 export type StripeServiceConfig = z.infer<typeof StripeServiceConfigSchema>
 
 /**
+ * Zod schema for a Neon Postgres connection.
+ */
+export const NeonServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  connectionString: z.string().url()
+    .refine((value) => value.startsWith("postgres"), "Use a Postgres connection string")
+    .optional(),
+  databaseName: z.string().min(1).default("neondb"),
+})
+
+/**
+ * Neon service settings from bootstrap.config.json.
+ */
+export type NeonServiceConfig = z.infer<typeof NeonServiceConfigSchema>
+
+/**
  * Zod schema for optional per-service master API tokens.
  */
 export const MasterTokensSchema = z.object({
@@ -353,6 +370,7 @@ export const MasterTokensSchema = z.object({
   otlp: z.string().min(1).optional(),
   clerk: z.string().min(1).optional(),
   stripe: z.string().min(1).optional(),
+  neon: z.string().min(1).optional(),
 })
 
 /**
@@ -378,6 +396,7 @@ export const ServicesConfigSchema = z.object({
   otlp: OtlpServiceConfigSchema.optional(),
   clerk: ClerkServiceConfigSchema.optional(),
   stripe: StripeServiceConfigSchema.optional(),
+  neon: NeonServiceConfigSchema.optional(),
 })
 
 /**
