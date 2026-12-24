@@ -41,6 +41,7 @@ export const ServiceIdSchema = z.enum([
   "supabase",
   "upstash",
   "better-auth",
+  "datadog",
 ])
 
 /**
@@ -405,6 +406,19 @@ export const BetterAuthServiceConfigSchema = z.object({
 export type BetterAuthServiceConfig = z.infer<typeof BetterAuthServiceConfigSchema>
 
 /**
+ * Zod schema for Datadog OTLP configuration.
+ */
+export const DatadogServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  site: z.enum(["datadoghq.com", "datadoghq.eu", "us3.datadoghq.com", "us5.datadoghq.com", "ap1.datadoghq.com"]).default("datadoghq.com"),
+}).merge(OtelSignalsConfigSchema)
+
+/**
+ * Datadog service settings from bootstrap.config.json.
+ */
+export type DatadogServiceConfig = z.infer<typeof DatadogServiceConfigSchema>
+
+/**
  * Zod schema for optional per-service master API tokens.
  */
 export const MasterTokensSchema = z.object({
@@ -426,6 +440,7 @@ export const MasterTokensSchema = z.object({
   supabase: z.string().min(1).optional(),
   upstash: z.string().min(1).optional(),
   "better-auth": z.string().min(1).optional(),
+  datadog: z.string().min(1).optional(),
 })
 
 /**
@@ -455,6 +470,7 @@ export const ServicesConfigSchema = z.object({
   supabase: SupabaseServiceConfigSchema.optional(),
   upstash: UpstashServiceConfigSchema.optional(),
   "better-auth": BetterAuthServiceConfigSchema.optional(),
+  datadog: DatadogServiceConfigSchema.optional(),
 })
 
 /**

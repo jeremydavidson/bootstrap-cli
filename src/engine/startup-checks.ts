@@ -23,6 +23,7 @@ export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
   "turso",
   "grafana",
   "newrelic",
+  "datadog",
   "clerk",
   "stripe",
   "neon",
@@ -714,6 +715,21 @@ const platformChecks: Record<string, PlatformCheck> = {
         throw new Error("New Relic OTLP endpoint or ingest key is not set")
       }
       return pingOtlp(endpoint, headers, "startup-check newrelic")
+    },
+  },
+  datadog: {
+    title: "Datadog",
+    icon: "🐶",
+    envKeys: ["DATADOG_OTLP_ENDPOINT", "DATADOG_OTLP_HEADERS"],
+    requiredAny: [],
+    requiredAll: ["DATADOG_OTLP_ENDPOINT", "DATADOG_OTLP_HEADERS"],
+    probe: async () => {
+      const endpoint = readEnv("DATADOG_OTLP_ENDPOINT")
+      const headers = readEnv("DATADOG_OTLP_HEADERS")
+      if (!endpoint || !headers) {
+        throw new Error("Datadog OTLP endpoint or headers are not set")
+      }
+      return pingOtlp(endpoint, headers, "startup-check datadog")
     },
   },
   clerk: {

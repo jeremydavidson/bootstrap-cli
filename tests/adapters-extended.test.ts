@@ -79,6 +79,7 @@ describe("adapter registry", () => {
       "betterstack",
       "brevo",
       "clerk",
+      "datadog",
       "grafana",
       "neon",
       "newrelic",
