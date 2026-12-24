@@ -61,7 +61,7 @@ describe("ClerkAdapter", () => {
   })
 
   it("creates an application and injects standard Next.js env vars", async () => {
-    globalThis.fetch = vi.fn()
+    const fetchMock = vi.fn()
       .mockResolvedValueOnce(new Response("[]", { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({
         application_id: "app_placeholder",
@@ -72,19 +72,36 @@ describe("ClerkAdapter", () => {
           publishable_key: "pk_placeholder",
           secret_key: "sk_placeholder",
         }],
-      }), { status: 200 })) as typeof fetch
+      }), { status: 200 }))
+    globalThis.fetch = fetchMock as typeof fetch
 
     const adapter = new ClerkAdapter()
     const config = {
       enabled: true,
       mode: "create" as const,
       applicationName: "web",
+      domain: "example.com",
+      template: "nextjs",
     }
     const secrets = await adapter.provision(config, "platform-placeholder")
     const dir = mkdtempSync(join(tmpdir(), "bootstrap-clerk-"))
     await adapter.injectCode(dir, secrets, config)
 
     expect(secrets.applicationId).toBe("app_placeholder")
+    expect(fetchMock.mock.calls[0]?.[0])
+      .toBe("https://api.clerk.com/v1/platform/applications?limit=100")
+    expect(fetchMock.mock.calls[1]?.[0])
+      .toBe("https://api.clerk.com/v1/platform/applications")
+    expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({
+      method: "POST",
+    })
+    expect(JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)))
+      .toEqual({
+        name: "web",
+        domain: "example.com",
+        template: "nextjs",
+        environment_types: ["development"],
+      })
     expect(readFileSync(join(dir, ".env.local"), "utf8"))
       .toContain("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY=pk_placeholder")
     expect(readFileSync(join(dir, ".env.local"), "utf8"))
@@ -193,6 +210,18 @@ describe("ClerkAdapter", () => {
     }, "platform-placeholder")
 
     expect(secrets.applicationId).toBe("app_after_404")
+  })
+
+  it("propagates non-not-found application lookup failures", async () => {
+    globalThis.fetch = vi.fn().mockImplementation(async () =>
+      new Response("upstream failure", { status: 500 }),
+    ) as typeof fetch
+
+    await expect(new ClerkAdapter().provision({
+      enabled: true,
+      mode: "create",
+      applicationName: "web",
+    }, "platform-placeholder")).rejects.toThrow("HTTP 500")
   })
 
   it("loads an existing instance directly when no application id is configured", async () => {
