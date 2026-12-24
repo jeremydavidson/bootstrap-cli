@@ -39,6 +39,7 @@ export const ServiceIdSchema = z.enum([
   "stripe",
   "neon",
   "supabase",
+  "upstash",
 ])
 
 /**
@@ -370,6 +371,20 @@ export const SupabaseServiceConfigSchema = z.object({
 export type SupabaseServiceConfig = z.infer<typeof SupabaseServiceConfigSchema>
 
 /**
+ * Zod schema for an Upstash Redis REST database.
+ */
+export const UpstashServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  restUrl: z.string().url(),
+  restToken: z.string().min(1),
+})
+
+/**
+ * Upstash service settings from bootstrap.config.json.
+ */
+export type UpstashServiceConfig = z.infer<typeof UpstashServiceConfigSchema>
+
+/**
  * Zod schema for optional per-service master API tokens.
  */
 export const MasterTokensSchema = z.object({
@@ -389,6 +404,7 @@ export const MasterTokensSchema = z.object({
   stripe: z.string().min(1).optional(),
   neon: z.string().min(1).optional(),
   supabase: z.string().min(1).optional(),
+  upstash: z.string().min(1).optional(),
 })
 
 /**
@@ -416,6 +432,7 @@ export const ServicesConfigSchema = z.object({
   stripe: StripeServiceConfigSchema.optional(),
   neon: NeonServiceConfigSchema.optional(),
   supabase: SupabaseServiceConfigSchema.optional(),
+  upstash: UpstashServiceConfigSchema.optional(),
 })
 
 /**
