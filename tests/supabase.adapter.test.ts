@@ -1,0 +1,85 @@
+import { mkdtempSync, readFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+
+import { afterEach, describe, expect, it, vi } from "vitest"
+
+import { SupabaseAdapter } from "../src/adapters/supabase.adapter.js"
+
+const originalFetch = globalThis.fetch
+
+afterEach(() => {
+  globalThis.fetch = originalFetch
+  vi.restoreAllMocks()
+})
+
+const config = {
+  enabled: true,
+  projectRef: "project-placeholder",
+  projectUrl: "https://project-placeholder.supabase.co",
+  anonKey: "anon-placeholder",
+}
+
+describe("SupabaseAdapter", () => {
+  it("provisions keys and injects the SSR server client", async () => {
+    const adapter = new SupabaseAdapter()
+    const secrets = await adapter.provision(config, "service-role-placeholder")
+    const dir = mkdtempSync(join(tmpdir(), "bootstrap-supabase-"))
+
+    await adapter.injectCode(dir, secrets, config)
+
+    expect(readFileSync(join(dir, ".env.local"), "utf8"))
+      .toContain("SUPABASE_SERVICE_ROLE_KEY=service-role-placeholder")
+    expect(readFileSync(join(dir, "lib/supabase/server.ts"), "utf8"))
+      .toContain("createServerClient")
+  })
+
+  it("validates the Supabase auth endpoint", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(new Response("{}", { status: 200 })) as typeof fetch
+
+    const result = await new SupabaseAdapter().validate({
+      ...config,
+      serviceRoleKey: "service-role-placeholder",
+    }, config)
+
+    expect(result.success).toBe(true)
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      "https://project-placeholder.supabase.co/auth/v1/settings",
+      { headers: { apikey: "anon-placeholder" } },
+    )
+  })
+
+  it("reports Supabase validation failures", async () => {
+    globalThis.fetch = vi.fn().mockResolvedValue(new Response("forbidden", { status: 401 }))
+
+    const result = await new SupabaseAdapter().validate({
+      ...config,
+      serviceRoleKey: "service-role-placeholder",
+    }, config)
+
+    expect(result.success).toBe(false)
+    expect(result.details).toContain("401")
+  })
+
+  it("reports request failures and builds walkthrough data", async () => {
+    globalThis.fetch = vi.fn().mockRejectedValue(new Error("network unavailable"))
+    const adapter = new SupabaseAdapter()
+    const result = await adapter.validate({
+      ...config,
+      serviceRoleKey: "service-role-placeholder",
+    }, config)
+    const walkthrough = await adapter.getWalkthroughData({
+      ...config,
+      serviceRoleKey: "service-role-placeholder",
+    }, config)
+
+    expect(result.success).toBe(false)
+    expect(result.details).toContain("network unavailable")
+    expect(walkthrough.dashboardUrl).toContain("project-placeholder")
+  })
+
+  it("rejects an empty service role key", async () => {
+    await expect(new SupabaseAdapter().provision(config, " "))
+      .rejects.toThrow("service role key is empty")
+  })
+})

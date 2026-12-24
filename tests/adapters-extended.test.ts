@@ -87,6 +87,7 @@ describe("adapter registry", () => {
       "sentry",
       "ses",
       "stripe",
+      "supabase",
       "telnyx",
       "turso",
       "twilio",
