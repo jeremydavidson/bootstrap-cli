@@ -634,7 +634,18 @@ export async function main(argv = process.argv): Promise<void> {
             throw new Error("--non-interactive requires --config <path>")
           }
           config = loadConfigFromFile(resolve(opts.config), opts)
-          if (!config.tokens || Object.keys(config.tokens).length === 0) {
+          const tokenlessOnly = Object.entries(config.services).every(([id, service]) => {
+            if (!service || service.enabled === false) {
+              return true
+            }
+            if (id === "clerk" || id === "neon" || id === "better-auth") {
+              return true
+            }
+            return id === "s3"
+              && "setupAuthMode" in service
+              && service.setupAuthMode !== "accessKey"
+          })
+          if (!tokenlessOnly && (!config.tokens || Object.keys(config.tokens).length === 0)) {
             throw new Error(
               "Non-interactive mode requires tokens in bootstrap.config.json",
             )

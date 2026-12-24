@@ -449,6 +449,13 @@ export const S3ServiceConfigSchema = z.object({
   appAuthMode: z.enum(["accessKey", "default"]).default("default"),
   accessKeyId: z.string().min(1).optional(),
   profile: z.string().min(1).optional(),
+}).superRefine((value, context) => {
+  if (value.setupAuthMode === "profile" && !value.profile) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["profile"], message: "Required for profile setup" })
+  }
+  if (value.setupAuthMode === "accessKey" && !value.accessKeyId) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["accessKeyId"], message: "Required for access-key setup" })
+  }
 })
 
 /**
