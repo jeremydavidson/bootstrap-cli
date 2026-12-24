@@ -12,6 +12,7 @@ import { resendAdapter } from "./resend.adapter.js"
 import { sentryAdapter } from "./sentry.adapter.js"
 import { sesAdapter } from "./ses.adapter.js"
 import { stripeAdapter } from "./stripe.adapter.js"
+import { supabaseAdapter } from "./supabase.adapter.js"
 import { telnyxAdapter } from "./telnyx.adapter.js"
 import { tursoAdapter } from "./turso.adapter.js"
 import { twilioAdapter } from "./twilio.adapter.js"
@@ -35,6 +36,7 @@ const ADAPTERS = {
   clerk: clerkAdapter,
   stripe: stripeAdapter,
   neon: neonAdapter,
+  supabase: supabaseAdapter,
 } as const satisfies Record<ServiceId, AnyServiceAdapter>
 
 /**

@@ -38,6 +38,7 @@ export const ServiceIdSchema = z.enum([
   "clerk",
   "stripe",
   "neon",
+  "supabase",
 ])
 
 /**
@@ -353,6 +354,22 @@ export const NeonServiceConfigSchema = z.object({
 export type NeonServiceConfig = z.infer<typeof NeonServiceConfigSchema>
 
 /**
+ * Zod schema for a Supabase project and its browser/server keys.
+ */
+export const SupabaseServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  projectRef: z.string().min(1),
+  projectUrl: z.string().url()
+    .refine((value) => value.startsWith("https://"), "Use an HTTPS Supabase URL"),
+  anonKey: z.string().min(1),
+})
+
+/**
+ * Supabase service settings from bootstrap.config.json.
+ */
+export type SupabaseServiceConfig = z.infer<typeof SupabaseServiceConfigSchema>
+
+/**
  * Zod schema for optional per-service master API tokens.
  */
 export const MasterTokensSchema = z.object({
@@ -371,6 +388,7 @@ export const MasterTokensSchema = z.object({
   clerk: z.string().min(1).optional(),
   stripe: z.string().min(1).optional(),
   neon: z.string().min(1).optional(),
+  supabase: z.string().min(1).optional(),
 })
 
 /**
@@ -397,6 +415,7 @@ export const ServicesConfigSchema = z.object({
   clerk: ClerkServiceConfigSchema.optional(),
   stripe: StripeServiceConfigSchema.optional(),
   neon: NeonServiceConfigSchema.optional(),
+  supabase: SupabaseServiceConfigSchema.optional(),
 })
 
 /**

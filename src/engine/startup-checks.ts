@@ -26,6 +26,7 @@ export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
   "clerk",
   "stripe",
   "neon",
+  "supabase",
 ]
 
 /**
@@ -185,8 +186,7 @@ ${sentryExport}`
  * App-side startup checker: env status (secrets obfuscated) plus HTTP connectivity.
  */
 export function buildStartupChecksSource(): string {
-  return `import { neon } from "@neondatabase/serverless"
-import { startupPlatforms } from "./startup-platforms"
+  return `import { startupPlatforms } from "./startup-platforms"
 
 const ANSI = {
   reset: "\\x1b[0m",
@@ -751,6 +751,25 @@ const platformChecks: Record<string, PlatformCheck> = {
       )
     },
   },
+  supabase: {
+    title: "Supabase",
+    icon: "🟩",
+    envKeys: ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"],
+    requiredAny: ["NEXT_PUBLIC_SUPABASE_URL"],
+    requiredAll: ["NEXT_PUBLIC_SUPABASE_ANON_KEY"],
+    probe: async () => {
+      const url = readEnv("NEXT_PUBLIC_SUPABASE_URL")
+      const key = readEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+      if (!url || !key) {
+        throw new Error("Supabase URL or anon key is not set")
+      }
+      return ping(
+        url.replace(/\\/+$/, "") + "/auth/v1/settings",
+        { headers: { apikey: key } },
+        (status) => status >= 200 && status < 300,
+      )
+    },
+  },
   neon: {
     title: "Neon Postgres",
     icon: "🗄️",
@@ -762,6 +781,8 @@ const platformChecks: Record<string, PlatformCheck> = {
       if (!databaseUrl?.startsWith("postgres")) {
         throw new Error("DATABASE_URL is not a Postgres connection string")
       }
+      const moduleName = "@neondatabase/" + "serverless"
+      const { neon } = await import(moduleName)
       const sql = neon(databaseUrl)
       const result = await sql\`SELECT 1 AS connected\`
       if (!Array.isArray(result) || result.length === 0) {
