@@ -26,6 +26,9 @@ export interface S3Secrets {
   accessKeyId?: string
   secretAccessKey?: string
   profile?: string
+  setupAccessKeyId?: string
+  setupSecretAccessKey?: string
+  setupProfile?: string
 }
 
 function credentials(config: S3AdapterConfig, token: string) {
@@ -126,6 +129,9 @@ implements ServiceAdapter<S3AdapterConfig, S3Secrets> {
       accessKeyId: config.appAuthMode === "accessKey" ? config.accessKeyId : undefined,
       secretAccessKey: config.appAuthMode === "accessKey" ? masterToken : undefined,
       profile: config.appAuthMode === "default" ? config.profile : undefined,
+      setupAccessKeyId: config.setupAuthMode === "accessKey" ? config.accessKeyId : undefined,
+      setupSecretAccessKey: config.setupAuthMode === "accessKey" ? masterToken : undefined,
+      setupProfile: config.setupAuthMode === "profile" ? config.profile : undefined,
     }
   }
 
@@ -152,13 +158,13 @@ export const bucketName = process.env.S3_BUCKET_NAME!
     try {
       const client = new S3Client({
         region: secrets.region,
-        credentials: secrets.accessKeyId && secrets.secretAccessKey
+        credentials: secrets.setupAccessKeyId && secrets.setupSecretAccessKey
           ? {
-            accessKeyId: secrets.accessKeyId,
-            secretAccessKey: secrets.secretAccessKey,
+            accessKeyId: secrets.setupAccessKeyId,
+            secretAccessKey: secrets.setupSecretAccessKey,
           }
-          : secrets.profile
-            ? fromIni({ profile: secrets.profile })
+          : secrets.setupProfile
+            ? fromIni({ profile: secrets.setupProfile })
             : undefined,
       })
       await client.send(new HeadBucketCommand({ Bucket: secrets.bucketName }))
