@@ -137,7 +137,7 @@ describe("S3Adapter", () => {
       profile: "developer",
     }, "")
 
-    expect(secrets.setupProfile).toBe("developer")
+    expect(secrets.profile).toBe("developer")
     const result = await adapter.validate(secrets)
     expect(result.success).toBe(true)
   })
