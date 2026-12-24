@@ -43,4 +43,20 @@ describe("BetterAuthAdapter", () => {
 
     expect(result.success).toBe(false)
   })
+
+  it("reports invalid database URLs and builds walkthrough data", async () => {
+    const adapter = new BetterAuthAdapter()
+    const result = await adapter.validate({
+      databaseUrl: "not-a-url",
+      secret: "replace-me",
+    }, config)
+    const walkthrough = await adapter.getWalkthroughData({
+      databaseUrl: config.databaseUrl,
+      secret: "replace-me",
+      baseUrl: "https://example.com",
+    }, config)
+
+    expect(result.success).toBe(false)
+    expect(walkthrough.dashboardUrl).toBe("https://example.com")
+  })
 })
