@@ -75,6 +75,7 @@ describe("adapter registry", () => {
   it("lists every registered service adapter", () => {
     const adapters = listAdapters()
     expect(adapters.map((a) => a.id).sort()).toEqual([
+      "better-auth",
       "betterstack",
       "brevo",
       "clerk",
