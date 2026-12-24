@@ -298,7 +298,7 @@ export type NewRelicServiceConfig = z.infer<typeof NewRelicServiceConfigSchema>
 export const OtlpServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   endpoint: z.string().url(),
-  headers: z.record(z.string()).default({}),
+  headers: z.record(z.string(), z.string()).default({}),
 }).merge(OtelSignalsConfigSchema)
 
 /**
@@ -536,7 +536,7 @@ export const BootstrapConfigSchema = z.object({
     nextApps: z.array(z.string().min(1)).optional(),
     upgradeNext: z.boolean().default(false),
     allowUnsupportedNext: z.boolean().default(false),
-  }).default({}),
+  }).prefault({}),
 })
 
 /**
@@ -563,7 +563,7 @@ export type ValidationResult = z.infer<typeof ValidationResultSchema>
 export const WalkthroughDataSchema = z.object({
   resourceName: z.string(),
   dashboardUrl: z.string().url(),
-  liveStatus: z.record(z.unknown()),
+  liveStatus: z.record(z.string(), z.unknown()),
 })
 
 /**
