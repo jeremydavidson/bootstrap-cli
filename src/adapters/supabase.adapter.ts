@@ -77,10 +77,18 @@ implements ServiceAdapter<SupabaseAdapterConfig, SupabaseSecrets> {
     secrets: SupabaseSecrets,
     _config: SupabaseAdapterConfig,
   ): Promise<void> {
-    const rootMiddleware = existsSync(`${targetDir}/proxy.ts`) ? "proxy.ts" : "middleware.ts"
-    if (existsSync(`${targetDir}/${rootMiddleware}`)) {
+    const middlewareDirectory = existsSync(`${targetDir}/src/app`) ? "src" : ""
+    const middlewarePath = middlewareDirectory
+      ? `${middlewareDirectory}/middleware.ts`
+      : "middleware.ts"
+    const proxyPath = middlewareDirectory ? `${middlewareDirectory}/proxy.ts` : "proxy.ts"
+    const rootMiddleware = existsSync(`${targetDir}/${proxyPath}`) ? "proxy.ts" : "middleware.ts"
+    const existingMiddleware = existsSync(`${targetDir}/${proxyPath}`)
+      || existsSync(`${targetDir}/${middlewareDirectory ? `${middlewareDirectory}/middleware.ts` : "middleware.ts"}`)
+    if (existingMiddleware) {
       throw new Error(
-        `${rootMiddleware} already exists; import updateSupabaseSession into it manually`,
+        `${middlewareDirectory ? `${middlewareDirectory}/` : ""}${rootMiddleware} already exists; `
+        + "import updateSupabaseSession into it manually",
       )
     }
     upsertEnvVars(targetDir, {
@@ -145,7 +153,7 @@ export async function updateSupabaseSession(request: NextRequest) {
     )
     writeBoilerplate(
       targetDir,
-      rootMiddleware,
+      middlewarePath,
       `import type { NextRequest } from "next/server"
 import { updateSupabaseSession } from "./lib/supabase/middleware"
 
