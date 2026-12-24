@@ -32,10 +32,14 @@ describe("SupabaseAdapter", () => {
       .toContain("SUPABASE_SERVICE_ROLE_KEY=service-role-placeholder")
     expect(readFileSync(join(dir, "lib/supabase/server.ts"), "utf8"))
       .toContain("createServerClient")
+    expect(readFileSync(join(dir, "lib/supabase/middleware.ts"), "utf8"))
+      .toContain("updateSupabaseSession")
   })
 
   it("validates the Supabase auth endpoint", async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue(new Response("{}", { status: 200 })) as typeof fetch
+    const fetchMock = vi.fn()
+      .mockResolvedValue(new Response("{}", { status: 200 }))
+    globalThis.fetch = fetchMock as typeof fetch
 
     const result = await new SupabaseAdapter().validate({
       ...config,
@@ -43,14 +47,21 @@ describe("SupabaseAdapter", () => {
     }, config)
 
     expect(result.success).toBe(true)
-    expect(globalThis.fetch).toHaveBeenCalledWith(
+    expect(fetchMock).toHaveBeenCalledWith(
       "https://project-placeholder.supabase.co/auth/v1/settings",
-      { headers: { apikey: "anon-placeholder" } },
+      {
+        headers: {
+          apikey: "anon-placeholder",
+          Authorization: "Bearer anon-placeholder",
+        },
+      },
     )
+    expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 
   it("reports Supabase validation failures", async () => {
-    globalThis.fetch = vi.fn().mockResolvedValue(new Response("forbidden", { status: 401 }))
+    globalThis.fetch = vi.fn()
+      .mockResolvedValue(new Response("forbidden", { status: 401 }))
 
     const result = await new SupabaseAdapter().validate({
       ...config,

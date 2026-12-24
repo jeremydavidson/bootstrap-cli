@@ -359,7 +359,8 @@ export type NeonServiceConfig = z.infer<typeof NeonServiceConfigSchema>
 export const SupabaseServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   projectRef: z.string().min(1),
-  projectUrl: z.string().url(),
+  projectUrl: z.string().url()
+    .refine((value) => value.startsWith("https://"), "Use an HTTPS Supabase URL"),
   anonKey: z.string().min(1),
 })
 

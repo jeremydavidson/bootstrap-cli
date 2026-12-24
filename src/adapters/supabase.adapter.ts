@@ -63,7 +63,11 @@ implements ServiceAdapter<SupabaseAdapterConfig, SupabaseSecrets> {
       throw new Error("Supabase service role key is empty")
     }
     logger.success(`Supabase project ready: ${config.projectRef}`)
-    return { ...config, serviceRoleKey }
+    return {
+      ...config,
+      projectUrl: config.projectUrl.replace(/\/+$/, ""),
+      serviceRoleKey,
+    }
   }
 
   async injectCode(
@@ -72,7 +76,7 @@ implements ServiceAdapter<SupabaseAdapterConfig, SupabaseSecrets> {
     _config: SupabaseAdapterConfig,
   ): Promise<void> {
     upsertEnvVars(targetDir, {
-      NEXT_PUBLIC_SUPABASE_URL: secrets.projectUrl,
+      NEXT_PUBLIC_SUPABASE_URL: secrets.projectUrl.replace(/\/+$/, ""),
       NEXT_PUBLIC_SUPABASE_ANON_KEY: secrets.anonKey,
       SUPABASE_SERVICE_ROLE_KEY: secrets.serviceRoleKey,
       SUPABASE_PROJECT_REF: secrets.projectRef,
@@ -104,6 +108,33 @@ export async function createSupabaseServerClient() {
 }
 `,
     )
+    writeBoilerplate(
+      targetDir,
+      "lib/supabase/middleware.ts",
+      `import { createServerClient } from "@supabase/ssr"
+import { NextResponse, type NextRequest } from "next/server"
+
+export async function updateSupabaseSession(request: NextRequest) {
+  let response = NextResponse.next({ request })
+  const supabase = createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll: () => request.cookies.getAll(),
+        setAll: (cookiesToSet) => {
+          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value))
+          response = NextResponse.next({ request })
+          cookiesToSet.forEach(({ name, value, options }) => response.cookies.set(name, value, options))
+        },
+      },
+    },
+  )
+  await supabase.auth.getUser()
+  return response
+}
+`,
+    )
   }
 
   async validate(
@@ -111,11 +142,19 @@ export async function createSupabaseServerClient() {
     _config: SupabaseAdapterConfig,
   ): Promise<ValidationResult> {
     try {
-      const response = await fetch(`${secrets.projectUrl}/auth/v1/settings`, {
-        headers: { apikey: secrets.anonKey },
-      })
-      if (!response.ok) {
-        return { success: false, details: `Supabase HTTP ${response.status}` }
+      for (const [label, key] of [
+        ["anon", secrets.anonKey],
+        ["service role", secrets.serviceRoleKey],
+      ] as const) {
+        const response = await fetch(`${secrets.projectUrl}/auth/v1/settings`, {
+          headers: {
+            apikey: key,
+            Authorization: `Bearer ${key}`,
+          },
+        })
+        if (!response.ok) {
+          return { success: false, details: `Supabase ${label} key HTTP ${response.status}` }
+        }
       }
       return { success: true, details: `Verified Supabase project ${secrets.projectRef}` }
     } catch (error) {

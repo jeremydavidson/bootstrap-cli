@@ -784,7 +784,7 @@ const platformChecks: Record<string, PlatformCheck> = {
         throw new Error("Supabase URL or anon key is not set")
       }
       return ping(
-        url + "/auth/v1/settings",
+        url.replace(/\\/+$/, "") + "/auth/v1/settings",
         { headers: { apikey: key } },
         (status) => status >= 200 && status < 300,
       )
