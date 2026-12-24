@@ -87,7 +87,7 @@ implements ServiceAdapter<S3AdapterConfig, S3Secrets> {
       bucketName,
       region,
       setupAuthMode: setupAuthMode as S3AdapterConfig["setupAuthMode"],
-      appAuthMode: "default",
+      appAuthMode: setupAuthMode === "accessKey" ? "accessKey" : "default",
       profile,
       accessKeyId,
     }
@@ -133,6 +133,7 @@ implements ServiceAdapter<S3AdapterConfig, S3Secrets> {
     upsertEnvVars(targetDir, {
       AWS_REGION: secrets.region,
       S3_BUCKET_NAME: secrets.bucketName,
+      S3_APP_AUTH_MODE: secrets.appAuthMode,
       ...(secrets.accessKeyId ? { AWS_ACCESS_KEY_ID: secrets.accessKeyId } : {}),
       ...(secrets.secretAccessKey ? { AWS_SECRET_ACCESS_KEY: secrets.secretAccessKey } : {}),
       ...(secrets.profile ? { AWS_PROFILE: secrets.profile } : {}),

@@ -69,6 +69,8 @@ describe("S3Adapter", () => {
 
     expect(readFileSync(join(dir, ".env.local"), "utf8"))
       .toContain("S3_BUCKET_NAME=web-assets")
+    expect(readFileSync(join(dir, ".env.local"), "utf8"))
+      .toContain("S3_APP_AUTH_MODE=default")
     expect(readFileSync(join(dir, "lib/s3.ts"), "utf8"))
       .toContain("S3Client")
   })
@@ -84,6 +86,7 @@ describe("S3Adapter", () => {
     })
 
     const env = readFileSync(join(dir, ".env.local"), "utf8")
+    expect(env).toContain("S3_APP_AUTH_MODE=accessKey")
     expect(env).toContain("AWS_ACCESS_KEY_ID=access-key-placeholder")
     expect(env).toContain("AWS_SECRET_ACCESS_KEY=secret-key-placeholder")
   })

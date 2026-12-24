@@ -831,14 +831,28 @@ const platformChecks: Record<string, PlatformCheck> = {
   s3: {
     title: "Amazon S3",
     icon: "🪣",
-    envKeys: ["AWS_REGION", "S3_BUCKET_NAME", "AWS_ACCESS_KEY_ID", "AWS_PROFILE"],
+    envKeys: [
+      "AWS_REGION",
+      "S3_BUCKET_NAME",
+      "S3_APP_AUTH_MODE",
+      "AWS_ACCESS_KEY_ID",
+      "AWS_SECRET_ACCESS_KEY",
+      "AWS_PROFILE",
+    ],
     requiredAny: ["S3_BUCKET_NAME"],
     requiredAll: ["AWS_REGION"],
     probe: async () => {
       const region = readEnv("AWS_REGION")
       const bucketName = readEnv("S3_BUCKET_NAME")
+      const authMode = readEnv("S3_APP_AUTH_MODE") ?? "default"
       if (!region || !bucketName) {
         throw new Error("AWS_REGION or S3_BUCKET_NAME is not set")
+      }
+      if (authMode === "accessKey"
+        && (!readEnv("AWS_ACCESS_KEY_ID") || !readEnv("AWS_SECRET_ACCESS_KEY"))) {
+        throw new Error(
+          "S3_APP_AUTH_MODE=accessKey requires AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY",
+        )
       }
       const { HeadBucketCommand, S3Client } = await import("@aws-sdk/client-s3")
       const client = new S3Client({ region })
