@@ -87,6 +87,7 @@ describe("adapter registry", () => {
       "posthog",
       "r2",
       "resend",
+      "s3",
       "sentry",
       "ses",
       "stripe",

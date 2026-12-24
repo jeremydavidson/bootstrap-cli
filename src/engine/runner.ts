@@ -151,6 +151,9 @@ export async function runBootstrap(
         && "connectionString" in serviceConfig
         && typeof serviceConfig.connectionString === "string")
       || id === "better-auth"
+      || (id === "s3"
+        && "setupAuthMode" in serviceConfig
+        && serviceConfig.setupAuthMode !== "accessKey")
     if (!token && !allowsTokenlessProvisioning) {
       recordFailure(id, adapter.name, "provision", `Missing master token for service "${id}"`)
       continue

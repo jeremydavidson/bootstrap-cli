@@ -12,6 +12,7 @@ import { otlpAdapter } from "./otlp.adapter.js"
 import { posthogAdapter } from "./posthog.adapter.js"
 import { r2Adapter } from "./r2.adapter.js"
 import { resendAdapter } from "./resend.adapter.js"
+import { s3Adapter } from "./s3.adapter.js"
 import { sentryAdapter } from "./sentry.adapter.js"
 import { sesAdapter } from "./ses.adapter.js"
 import { stripeAdapter } from "./stripe.adapter.js"
@@ -29,6 +30,7 @@ const ADAPTERS = {
   posthog: posthogAdapter,
   resend: resendAdapter,
   r2: r2Adapter,
+  s3: s3Adapter,
   brevo: brevoAdapter,
   ses: sesAdapter,
   twilio: twilioAdapter,

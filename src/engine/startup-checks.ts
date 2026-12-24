@@ -28,6 +28,7 @@ export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
   "stripe",
   "neon",
   "supabase",
+  "s3",
   "upstash",
 ]
 
@@ -825,6 +826,38 @@ const platformChecks: Record<string, PlatformCheck> = {
         { headers: { Authorization: "Bearer " + token } },
         (status) => status >= 200 && status < 300,
       )
+    },
+  },
+  s3: {
+    title: "Amazon S3",
+    icon: "🪣",
+    envKeys: [
+      "AWS_REGION",
+      "S3_BUCKET_NAME",
+      "S3_APP_AUTH_MODE",
+      "AWS_ACCESS_KEY_ID",
+      "AWS_SECRET_ACCESS_KEY",
+      "AWS_PROFILE",
+    ],
+    requiredAny: ["S3_BUCKET_NAME"],
+    requiredAll: ["AWS_REGION"],
+    probe: async () => {
+      const region = readEnv("AWS_REGION")
+      const bucketName = readEnv("S3_BUCKET_NAME")
+      const authMode = readEnv("S3_APP_AUTH_MODE") ?? "default"
+      if (!region || !bucketName) {
+        throw new Error("AWS_REGION or S3_BUCKET_NAME is not set")
+      }
+      if (authMode === "accessKey"
+        && (!readEnv("AWS_ACCESS_KEY_ID") || !readEnv("AWS_SECRET_ACCESS_KEY"))) {
+        throw new Error(
+          "S3_APP_AUTH_MODE=accessKey requires AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY",
+        )
+      }
+      const { HeadBucketCommand, S3Client } = await import("@aws-sdk/client-s3")
+      const client = new S3Client({ region })
+      await client.send(new HeadBucketCommand({ Bucket: bucketName }))
+      return \`S3 bucket \${bucketName} responded to HeadBucket\`
     },
   },
 }
