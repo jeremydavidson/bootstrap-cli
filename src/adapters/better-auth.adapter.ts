@@ -24,7 +24,7 @@ implements ServiceAdapter<BetterAuthAdapterConfig, BetterAuthSecrets> {
   readonly id = "better-auth"
   readonly name = "Better Auth"
   readonly category = "auth" as const
-  readonly packages = ["better-auth"]
+  readonly packages = ["better-auth", "pg"]
 
   async promptOptions(): Promise<BetterAuthAdapterConfig> {
     const { text } = await import("@clack/prompts")
@@ -64,7 +64,7 @@ implements ServiceAdapter<BetterAuthAdapterConfig, BetterAuthSecrets> {
     config: BetterAuthAdapterConfig,
   ): Promise<void> {
     upsertEnvVars(targetDir, {
-      DATABASE_URL: secrets.databaseUrl,
+      BETTER_AUTH_DATABASE_URL: secrets.databaseUrl,
       BETTER_AUTH_SECRET: secrets.secret,
       ...(secrets.baseUrl ? { BETTER_AUTH_URL: secrets.baseUrl } : {}),
     })
@@ -72,13 +72,13 @@ implements ServiceAdapter<BetterAuthAdapterConfig, BetterAuthSecrets> {
       targetDir,
       "lib/auth.ts",
       `import { betterAuth } from "better-auth"
+import { Pool } from "pg"
 
 export const auth = betterAuth({
   appName: ${JSON.stringify(config.appName)},
-  database: {
-    provider: "pg",
-    url: process.env.DATABASE_URL,
-  },
+  database: new Pool({
+    connectionString: process.env.BETTER_AUTH_DATABASE_URL ?? process.env.DATABASE_URL,
+  }),
   secret: process.env.BETTER_AUTH_SECRET,
   baseURL: process.env.BETTER_AUTH_URL,
 })
@@ -92,7 +92,7 @@ export const auth = betterAuth({
   ): Promise<ValidationResult> {
     try {
       const url = new URL(secrets.databaseUrl)
-      if (!["postgres:", "postgresql:", "mysql:", "mysql2:", "sqlite:"].includes(url.protocol)) {
+      if (!["postgres:", "postgresql:"].includes(url.protocol)) {
         return { success: false, details: "Unsupported Better Auth database URL" }
       }
       return { success: true, details: "Better Auth database URL is configured" }

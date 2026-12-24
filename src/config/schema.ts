@@ -390,7 +390,11 @@ export type UpstashServiceConfig = z.infer<typeof UpstashServiceConfigSchema>
  */
 export const BetterAuthServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
-  databaseUrl: z.string().url(),
+  databaseUrl: z.string().url()
+    .refine(
+      (value) => value.startsWith("postgres://") || value.startsWith("postgresql://"),
+      "Use a Postgres database URL",
+    ),
   baseUrl: z.string().url().optional(),
   appName: z.string().min(1).default("Bootstrap App"),
 })
