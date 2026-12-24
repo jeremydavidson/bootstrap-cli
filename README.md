@@ -72,6 +72,7 @@ bootstrap-cli --config ./bootstrap.config.json --non-interactive
 
 - **Sentry** — create project, retrieve DSN, inject Next.js config
 - **PostHog** — create project, retrieve API key, inject provider
+- **Vercel Analytics + Speed Insights** — install the official packages and inject both components into the Next.js root layout (no token required)
 - **Resend** — add domain, create API key, write client helper
 - **Brevo** — onboard unlimited custom domains, apply DNS via Cloudflare, inject client config (Resend alternative)
 - **Amazon SES** — verify domain + Easy DKIM, optional Cloudflare DNS, inject `@aws-sdk/client-ses` with access-key or default-chain app auth

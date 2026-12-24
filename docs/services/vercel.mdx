@@ -1,0 +1,30 @@
+---
+title: Vercel Analytics and Speed Insights
+description: Add Vercel's official Analytics and Speed Insights components to a Next.js app.
+---
+
+The Vercel adapter is credentialless. It installs `@vercel/analytics` and
+`@vercel/speed-insights`, then adds the selected components to the root layout:
+
+```tsx
+import { Analytics } from "@vercel/analytics/react"
+import { SpeedInsights } from "@vercel/speed-insights/next"
+```
+
+By default both products are enabled. Disable either one in
+`bootstrap.config.json`:
+
+```json
+{
+  "services": {
+    "vercel": {
+      "enabled": true,
+      "analytics": true,
+      "speedInsights": true
+    }
+  }
+}
+```
+
+The Vercel project must have Analytics and Speed Insights enabled in its Vercel
+dashboard. The adapter does not create or configure a Vercel project.

@@ -148,6 +148,9 @@ async function promptInteractiveConfig(
 
     const serviceConfig = await adapter.promptOptions()
     services[id] = serviceConfig
+    if (adapter.requiresMasterToken === false) {
+      continue
+    }
     tokens[id] = adapter.promptMasterToken
       ? await adapter.promptMasterToken(serviceConfig)
       : await promptToken()

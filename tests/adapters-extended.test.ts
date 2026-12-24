@@ -93,6 +93,7 @@ describe("adapter registry", () => {
       "turso",
       "twilio",
       "upstash",
+      "vercel",
     ])
   })
 })

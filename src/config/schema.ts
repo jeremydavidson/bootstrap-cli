@@ -25,6 +25,7 @@ export type ServiceCategory = z.infer<typeof ServiceCategorySchema>
 export const ServiceIdSchema = z.enum([
   "sentry",
   "posthog",
+  "vercel",
   "resend",
   "brevo",
   "ses",
@@ -89,6 +90,20 @@ export const PostHogServiceConfigSchema = z.object({
  * PostHog service settings from bootstrap.config.json.
  */
 export type PostHogServiceConfig = z.infer<typeof PostHogServiceConfigSchema>
+
+/**
+ * Zod schema for Vercel Analytics and Speed Insights options.
+ */
+export const VercelServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  analytics: z.boolean().default(true),
+  speedInsights: z.boolean().default(true),
+})
+
+/**
+ * Vercel Analytics and Speed Insights settings from bootstrap.config.json.
+ */
+export type VercelServiceConfig = z.infer<typeof VercelServiceConfigSchema>
 
 /**
  * Zod schema for Resend domain and API key options.
@@ -410,6 +425,7 @@ export type BetterAuthServiceConfig = z.infer<typeof BetterAuthServiceConfigSche
 export const MasterTokensSchema = z.object({
   sentry: z.string().min(1).optional(),
   posthog: z.string().min(1).optional(),
+  vercel: z.string().min(1).optional(),
   resend: z.string().min(1).optional(),
   brevo: z.string().min(1).optional(),
   ses: z.string().min(1).optional(),
@@ -439,6 +455,7 @@ export type MasterTokens = z.infer<typeof MasterTokensSchema>
 export const ServicesConfigSchema = z.object({
   sentry: SentryServiceConfigSchema.optional(),
   posthog: PostHogServiceConfigSchema.optional(),
+  vercel: VercelServiceConfigSchema.optional(),
   resend: ResendServiceConfigSchema.optional(),
   brevo: BrevoServiceConfigSchema.optional(),
   ses: SesServiceConfigSchema.optional(),

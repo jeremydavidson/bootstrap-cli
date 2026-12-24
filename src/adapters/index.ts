@@ -18,6 +18,7 @@ import { telnyxAdapter } from "./telnyx.adapter.js"
 import { tursoAdapter } from "./turso.adapter.js"
 import { twilioAdapter } from "./twilio.adapter.js"
 import { upstashAdapter } from "./upstash.adapter.js"
+import { vercelAdapter } from "./vercel.adapter.js"
 
 /**
  * Built-in service adapters keyed by {@link ServiceId}.
@@ -25,6 +26,7 @@ import { upstashAdapter } from "./upstash.adapter.js"
 const ADAPTERS = {
   sentry: sentryAdapter,
   posthog: posthogAdapter,
+  vercel: vercelAdapter,
   resend: resendAdapter,
   brevo: brevoAdapter,
   ses: sesAdapter,

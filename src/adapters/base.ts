@@ -17,6 +17,12 @@ export interface ServiceAdapter<TConfig, TSecrets> {
   readonly packages: string[]
 
   /**
+   * Whether interactive and non-interactive runs require a master API token.
+   * Credentialless integrations can opt out.
+   */
+  readonly requiresMasterToken?: boolean
+
+  /**
    * When true, the CLI asks for the master token before promptOptions so the
    * adapter can verify existing vendor resources during interactive setup.
    */

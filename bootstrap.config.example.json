@@ -12,6 +12,11 @@
       "projectName": "web",
       "host": "https://us.i.posthog.com"
     },
+    "vercel": {
+      "enabled": true,
+      "analytics": true,
+      "speedInsights": true
+    },
     "resend": {
       "enabled": false,
       "domain": "example.com",

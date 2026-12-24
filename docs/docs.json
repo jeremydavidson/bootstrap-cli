@@ -33,6 +33,7 @@
           "services",
           "services/sentry",
           "services/posthog",
+          "services/vercel",
           "services/betterstack",
           "services/grafana",
           "services/newrelic",
