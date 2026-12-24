@@ -80,11 +80,13 @@ ${components.join("\n")}
 `,
     )
     const layout = resolveNextRouterLayout(targetDir)
-    const entry = layout.appDir
-      ? join(targetDir, layout.appDir, "layout.tsx")
-      : layout.pagesDir
-        ? join(targetDir, layout.pagesDir, "_app.tsx")
-        : undefined
+    const entryBase = layout.appDir ?? layout.pagesDir
+    const entryName = layout.appDir ? "layout" : "_app"
+    const entry = entryBase
+      ? ["tsx", "jsx", "ts", "js"]
+        .map((extension) => join(targetDir, entryBase, `${entryName}.${extension}`))
+        .find((candidate) => existsSync(candidate))
+      : undefined
     if (!entry || !existsSync(entry)) {
       return
     }
@@ -98,8 +100,10 @@ ${components.join("\n")}
       ? withImport
       : layout.appDir
         ? withImport.replace("{children}", "<><VercelInsights />{children}</>")
-        : withImport.replace("<Component", "<><VercelInsights /><Component")
-          .replace("/>}", "/>}</>")
+        : withImport.replace(
+          /<Component[\s\S]*?\/>/,
+          (component) => `<><VercelInsights />${component}</>`,
+        )
     writeFileSync(entry, rendered, "utf8")
   }
 
