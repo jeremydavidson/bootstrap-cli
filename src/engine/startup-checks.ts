@@ -26,6 +26,7 @@ export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
   "clerk",
   "stripe",
   "neon",
+  "supabase",
 ]
 
 /**
@@ -768,6 +769,25 @@ const platformChecks: Record<string, PlatformCheck> = {
         throw new Error("Neon SELECT 1 returned no rows")
       }
       return "Neon Postgres responded to SELECT 1"
+    },
+  },
+  supabase: {
+    title: "Supabase",
+    icon: "🟩",
+    envKeys: ["NEXT_PUBLIC_SUPABASE_URL", "NEXT_PUBLIC_SUPABASE_ANON_KEY"],
+    requiredAny: ["NEXT_PUBLIC_SUPABASE_URL"],
+    requiredAll: ["NEXT_PUBLIC_SUPABASE_ANON_KEY"],
+    probe: async () => {
+      const url = readEnv("NEXT_PUBLIC_SUPABASE_URL")
+      const key = readEnv("NEXT_PUBLIC_SUPABASE_ANON_KEY")
+      if (!url || !key) {
+        throw new Error("Supabase URL or anon key is not set")
+      }
+      return ping(
+        url + "/auth/v1/settings",
+        { headers: { apikey: key } },
+        (status) => status >= 200 && status < 300,
+      )
     },
   },
 }

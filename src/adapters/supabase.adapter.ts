@@ -1,0 +1,144 @@
+import type {
+  SupabaseServiceConfig,
+  ValidationResult,
+  WalkthroughData,
+} from "../config/schema.js"
+import { SupabaseServiceConfigSchema } from "../config/schema.js"
+import { writeBoilerplate } from "../engine/ast.js"
+import { upsertEnvVars } from "../engine/env.js"
+import { logger } from "../ui/logger.js"
+import type { ServiceAdapter } from "./base.js"
+
+export const SupabaseAdapterConfigSchema = SupabaseServiceConfigSchema
+export type SupabaseAdapterConfig = SupabaseServiceConfig
+
+export interface SupabaseSecrets {
+  projectRef: string
+  projectUrl: string
+  anonKey: string
+  serviceRoleKey: string
+}
+
+export class SupabaseAdapter
+implements ServiceAdapter<SupabaseAdapterConfig, SupabaseSecrets> {
+  readonly id = "supabase"
+  readonly name = "Supabase"
+  readonly category = "database" as const
+  readonly packages = ["@supabase/ssr", "@supabase/supabase-js"]
+
+  async promptOptions(): Promise<SupabaseAdapterConfig> {
+    const { text } = await import("@clack/prompts")
+    const projectRef = await text({
+      message: "Supabase project ref",
+      placeholder: "project-ref",
+      validate: (value) => value ? undefined : "Required",
+    })
+    const projectUrl = await text({
+      message: "Supabase project URL",
+      placeholder: "https://project-ref.supabase.co",
+      validate: (value) => value.startsWith("https://") ? undefined : "Use an HTTPS URL",
+    })
+    const anonKey = await text({
+      message: "Supabase publishable anon key",
+      placeholder: "your-anon-key",
+      validate: (value) => value ? undefined : "Required",
+    })
+    if (![projectRef, projectUrl, anonKey].every((value) => typeof value === "string")) {
+      throw new Error("Cancelled")
+    }
+    return {
+      enabled: true,
+      projectRef: projectRef as string,
+      projectUrl: projectUrl as string,
+      anonKey: anonKey as string,
+    }
+  }
+
+  async provision(
+    config: SupabaseAdapterConfig,
+    masterToken: string,
+  ): Promise<SupabaseSecrets> {
+    const serviceRoleKey = masterToken.trim()
+    if (!serviceRoleKey) {
+      throw new Error("Supabase service role key is empty")
+    }
+    logger.success(`Supabase project ready: ${config.projectRef}`)
+    return { ...config, serviceRoleKey }
+  }
+
+  async injectCode(
+    targetDir: string,
+    secrets: SupabaseSecrets,
+    _config: SupabaseAdapterConfig,
+  ): Promise<void> {
+    upsertEnvVars(targetDir, {
+      NEXT_PUBLIC_SUPABASE_URL: secrets.projectUrl,
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: secrets.anonKey,
+      SUPABASE_SERVICE_ROLE_KEY: secrets.serviceRoleKey,
+      SUPABASE_PROJECT_REF: secrets.projectRef,
+    })
+    writeBoilerplate(
+      targetDir,
+      "lib/supabase/server.ts",
+      `import { createServerClient } from "@supabase/ssr"
+import { cookies } from "next/headers"
+
+export async function createSupabaseServerClient() {
+  const cookieStore = await cookies()
+  return createServerClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
+    {
+      cookies: {
+        getAll: () => cookieStore.getAll(),
+        setAll: (cookiesToSet) => {
+          try {
+            cookiesToSet.forEach(({ name, value, options }) => cookieStore.set(name, value, options))
+          } catch {
+            // Server components cannot always mutate cookies.
+          }
+        },
+      },
+    },
+  )
+}
+`,
+    )
+  }
+
+  async validate(
+    secrets: SupabaseSecrets,
+    _config: SupabaseAdapterConfig,
+  ): Promise<ValidationResult> {
+    try {
+      const response = await fetch(`${secrets.projectUrl}/auth/v1/settings`, {
+        headers: { apikey: secrets.anonKey },
+      })
+      if (!response.ok) {
+        return { success: false, details: `Supabase HTTP ${response.status}` }
+      }
+      return { success: true, details: `Verified Supabase project ${secrets.projectRef}` }
+    } catch (error) {
+      return {
+        success: false,
+        details: error instanceof Error ? error.message : String(error),
+      }
+    }
+  }
+
+  async getWalkthroughData(
+    secrets: SupabaseSecrets,
+    _config: SupabaseAdapterConfig,
+  ): Promise<WalkthroughData> {
+    return {
+      resourceName: secrets.projectRef,
+      dashboardUrl: `https://supabase.com/dashboard/project/${secrets.projectRef}`,
+      liveStatus: {
+        projectRef: secrets.projectRef,
+        projectUrl: secrets.projectUrl,
+      },
+    }
+  }
+}
+
+export const supabaseAdapter = new SupabaseAdapter()
