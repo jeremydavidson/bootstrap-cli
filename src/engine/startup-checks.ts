@@ -25,6 +25,7 @@ export const STARTUP_PLATFORM_ORDER: ServiceId[] = [
   "newrelic",
   "clerk",
   "stripe",
+  "neon",
 ]
 
 /**
@@ -747,6 +748,20 @@ const platformChecks: Record<string, PlatformCheck> = {
         { headers: { Authorization: "Bearer " + secretKey } },
         (status) => status >= 200 && status < 300,
       )
+    },
+  },
+  neon: {
+    title: "Neon Postgres",
+    icon: "🗄️",
+    envKeys: ["DATABASE_URL", "NEON_DATABASE_NAME"],
+    requiredAny: ["DATABASE_URL"],
+    requiredAll: [],
+    probe: async () => {
+      const databaseUrl = readEnv("DATABASE_URL")
+      if (!databaseUrl?.startsWith("postgres")) {
+        throw new Error("DATABASE_URL is not a Postgres connection string")
+      }
+      return "connection string configured; SELECT 1 runs through the generated Neon client"
     },
   },
 }

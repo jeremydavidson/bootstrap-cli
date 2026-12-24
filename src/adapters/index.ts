@@ -4,6 +4,7 @@ import { betterstackAdapter } from "./betterstack.adapter.js"
 import { brevoAdapter } from "./brevo.adapter.js"
 import { clerkAdapter } from "./clerk.adapter.js"
 import { grafanaAdapter } from "./grafana.adapter.js"
+import { neonAdapter } from "./neon.adapter.js"
 import { newrelicAdapter } from "./newrelic.adapter.js"
 import { otlpAdapter } from "./otlp.adapter.js"
 import { posthogAdapter } from "./posthog.adapter.js"
@@ -33,6 +34,7 @@ const ADAPTERS = {
   otlp: otlpAdapter,
   clerk: clerkAdapter,
   stripe: stripeAdapter,
+  neon: neonAdapter,
 } as const satisfies Record<ServiceId, AnyServiceAdapter>
 
 /**
