@@ -297,6 +297,11 @@ function platformStatus(): Record<string, PlatformStatus> {
       requiredAny: ["NEW_RELIC_OTLP_HEADERS", "NEW_RELIC_LICENSE_KEY"],
       requiredAll: ["NEW_RELIC_OTLP_ENDPOINT"],
     },
+    {
+      id: "clerk",
+      requiredAny: [],
+      requiredAll: ["NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY", "CLERK_SECRET_KEY"],
+    },
   ]
 
   const result: Record<string, PlatformStatus> = {}
@@ -817,6 +822,28 @@ async function handleNewRelic(action: string): Promise<Response> {
   )
 }
 
+async function handleClerk(): Promise<Response> {
+  const publishableKey = readEnv("NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY")
+  const secretKey = readEnv("CLERK_SECRET_KEY")
+  const missing = [
+    !publishableKey ? "NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY" : "",
+    !secretKey ? "CLERK_SECRET_KEY" : "",
+  ].filter(Boolean)
+  if (missing.length > 0) {
+    return jsonError("Not configured: " + missing.join(", ") + " is not set", 412, { missing })
+  }
+  const result = await postJson("https://api.clerk.com/v1/instance", {
+    headers: { Authorization: "Bearer " + secretKey },
+  })
+  if (!result.ok) {
+    return jsonError(result.text.slice(0, 280) || "Clerk instance lookup failed", 502)
+  }
+  return Response.json({
+    ok: true,
+    detail: "Verified Clerk instance API access",
+  })
+}
+
 /**
  * Returns configured/missing env keys for every platform. Never returns secret values.
  */
@@ -872,6 +899,9 @@ export async function POST(request: Request): Promise<Response> {
     }
     if (platform === "newrelic") {
       return await handleNewRelic(action)
+    }
+    if (platform === "clerk") {
+      return await handleClerk()
     }
     return jsonError("Unknown platform", 400)
   } catch (error) {

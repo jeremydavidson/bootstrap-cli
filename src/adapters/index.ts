@@ -2,6 +2,7 @@ import type { ServiceId } from "../config/schema.js"
 import type { AnyServiceAdapter } from "./base.js"
 import { betterstackAdapter } from "./betterstack.adapter.js"
 import { brevoAdapter } from "./brevo.adapter.js"
+import { clerkAdapter } from "./clerk.adapter.js"
 import { grafanaAdapter } from "./grafana.adapter.js"
 import { newrelicAdapter } from "./newrelic.adapter.js"
 import { otlpAdapter } from "./otlp.adapter.js"
@@ -29,6 +30,7 @@ const ADAPTERS = {
   grafana: grafanaAdapter,
   newrelic: newrelicAdapter,
   otlp: otlpAdapter,
+  clerk: clerkAdapter,
 } as const satisfies Record<ServiceId, AnyServiceAdapter>
 
 /**

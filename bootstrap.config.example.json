@@ -98,6 +98,13 @@
       "exportMetrics": true,
       "captureConsoleLogs": true
     },
+    "clerk": {
+      "enabled": false,
+      "mode": "create",
+      "applicationName": "web",
+      "domain": "example.com",
+      "template": "b2c-saas"
+    },
     "otlp": {
       "enabled": false,
       "endpoint": "https://collector.example.com",
@@ -122,6 +129,7 @@
     "turso": "REPLACE_ME",
     "grafana": "REPLACE_ME",
     "newrelic": "REPLACE_ME",
+    "clerk": "REPLACE_ME",
     "otlp": "REPLACE_ME"
   },
   "options": {

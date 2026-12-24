@@ -1,0 +1,32 @@
+---
+title: Clerk
+description: Provision or connect Clerk authentication for a Next.js application.
+---
+
+The Clerk adapter installs `@clerk/nextjs`, writes the standard Clerk environment
+variables, and adds `middleware.ts` with `clerkMiddleware()`.
+
+## Configuration
+
+```json
+{
+  "clerk": {
+    "enabled": true,
+    "mode": "create",
+    "applicationName": "web",
+    "domain": "example.com",
+    "template": "b2c-saas"
+  },
+  "tokens": {
+    "clerk": "<your-platform-token>"
+  }
+}
+```
+
+Create mode uses a Clerk Platform API token when one is supplied. Without a
+platform token, it creates an accountless development application and returns a
+claim URL. Existing mode can load an application by `applicationId`, or use the
+supplied Clerk instance secret key directly.
+
+The adapter writes `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY`.
+Keep the secret key in `.env.bootstrap` or your deployment secret manager.
