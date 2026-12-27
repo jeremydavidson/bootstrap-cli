@@ -48,6 +48,7 @@ interface CliOptions {
   nextApp?: string[]
   upgradeNext?: boolean
   allowUnsupportedNext?: boolean
+  infra?: boolean
 }
 
 /**
@@ -634,6 +635,7 @@ export async function main(argv = process.argv): Promise<void> {
       "--allow-unsupported-next",
       "Continue when Next.js is outside 15.x-16.x",
     )
+    .option("--infra", "Scaffold infrastructure using config defaults")
     .action(async (opts: CliOptions) => {
       try {
         const nonInteractive = Boolean(opts.nonInteractive || opts.config)
@@ -665,9 +667,12 @@ export async function main(argv = process.argv): Promise<void> {
           config = await promptInteractiveConfig(opts)
         }
 
-        const result = await runBootstrap(config)
+        const effectiveConfig = opts.infra
+          ? { ...config, infra: { ...(config.infra ?? {}), enabled: true } }
+          : config
+        const result = await runBootstrap(effectiveConfig as BootstrapConfig)
         await maybeSaveConfig(
-          config,
+          effectiveConfig as BootstrapConfig,
           result.secretsByService,
           !nonInteractive,
           result.outcomes,

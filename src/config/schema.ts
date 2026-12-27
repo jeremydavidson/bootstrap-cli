@@ -573,12 +573,28 @@ export const ServicesConfigSchema = z.object({
 export type ServicesConfig = z.infer<typeof ServicesConfigSchema>
 
 /**
+ * Zod schema for optional multi-cloud infrastructure scaffolding.
+ */
+export const InfraConfigSchema = z.object({
+  enabled: z.boolean().default(false),
+  iac: z.enum(["pulumi", "terraform", "cdk"]).default("pulumi"),
+  cloud: z.enum(["aws", "gcp", "azure"]).default("aws"),
+  runtime: z.enum(["serverless", "container"]).default("serverless"),
+  database: z.enum(["auto", "none", "passthrough", "managed"]).default("auto"),
+  location: z.string().min(1).optional(),
+  domain: z.string().min(1).optional(),
+})
+
+export type InfraConfig = z.infer<typeof InfraConfigSchema>
+
+/**
  * Zod schema for the full bootstrap.config.json document.
  */
 export const BootstrapConfigSchema = z.object({
   targetDir: z.string().min(1),
   services: ServicesConfigSchema,
   tokens: MasterTokensSchema.optional(),
+  infra: InfraConfigSchema.optional(),
   options: z.object({
     dryRun: z.boolean().default(false),
     skipValidation: z.boolean().default(false),
