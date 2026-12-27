@@ -671,12 +671,12 @@ export async function main(argv = process.argv): Promise<void> {
           ? {
             ...config,
             infra: {
-              enabled: true,
               iac: "pulumi" as const,
               cloud: "aws" as const,
               runtime: "serverless" as const,
               database: "auto" as const,
               ...(config.infra ?? {}),
+              enabled: true,
             },
           }
           : config

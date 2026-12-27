@@ -94,7 +94,7 @@ export async function runBootstrap(
   config: BootstrapConfig,
 ): Promise<RunnerResult> {
   const enabled = getEnabledServiceIds(config.services)
-  if (enabled.length === 0) {
+  if (enabled.length === 0 && !config.infra?.enabled) {
     throw new Error("No services enabled in configuration")
   }
 
