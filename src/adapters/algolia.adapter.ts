@@ -19,7 +19,7 @@ export interface AlgoliaSecrets {
 }
 
 const apiUrl = (applicationId: string, indexName: string) =>
-  `https://${applicationId}-dsn.algolia.net/1/indexes/${encodeURIComponent(indexName)}`
+  `https://${applicationId}-dsn.algolia.net/1/indexes/${encodeURIComponent(indexName)}/settings`
 
 export class AlgoliaAdapter
 implements ServiceAdapter<AlgoliaAdapterConfig, AlgoliaSecrets> {
@@ -57,14 +57,17 @@ implements ServiceAdapter<AlgoliaAdapterConfig, AlgoliaSecrets> {
     if (!response.ok) {
       throw new Error(`Algolia index lookup HTTP ${response.status}`)
     }
-    return { ...config, adminApiKey }
+    return Object.defineProperty({ ...config } as unknown as AlgoliaSecrets, "adminApiKey", {
+      value: adminApiKey,
+      enumerable: false,
+    })
   }
 
   async injectCode(targetDir: string, secrets: AlgoliaSecrets): Promise<void> {
     upsertEnvVars(targetDir, {
       NEXT_PUBLIC_ALGOLIA_APP_ID: secrets.applicationId,
       NEXT_PUBLIC_ALGOLIA_SEARCH_KEY: secrets.searchOnlyApiKey,
-      ALGOLIA_INDEX_NAME: secrets.indexName,
+      NEXT_PUBLIC_ALGOLIA_INDEX_NAME: secrets.indexName,
     })
     writeBoilerplate(
       targetDir,
@@ -75,7 +78,7 @@ export const algolia = liteClient(
   process.env.NEXT_PUBLIC_ALGOLIA_APP_ID!,
   process.env.NEXT_PUBLIC_ALGOLIA_SEARCH_KEY!,
 )
-export const algoliaIndexName = process.env.ALGOLIA_INDEX_NAME!
+export const algoliaIndexName = process.env.NEXT_PUBLIC_ALGOLIA_INDEX_NAME!
 `,
     )
   }

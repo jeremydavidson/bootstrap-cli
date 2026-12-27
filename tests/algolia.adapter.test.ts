@@ -32,6 +32,7 @@ describe("AlgoliaAdapter", () => {
     }, "admin-key-placeholder")
 
     expect(secrets.adminApiKey).toBe("admin-key-placeholder")
+    expect(Object.keys(secrets)).not.toContain("adminApiKey")
     expect(globalThis.fetch).toHaveBeenCalledOnce()
   })
 
@@ -46,6 +47,8 @@ describe("AlgoliaAdapter", () => {
 
     expect(readFileSync(join(dir, ".env.local"), "utf8"))
       .toContain("NEXT_PUBLIC_ALGOLIA_APP_ID=app-placeholder")
+    expect(readFileSync(join(dir, ".env.local"), "utf8"))
+      .not.toContain("ALGOLIA_ADMIN_API_KEY")
     expect(readFileSync(join(dir, "lib/algolia.ts"), "utf8"))
       .toContain("liteClient")
   })

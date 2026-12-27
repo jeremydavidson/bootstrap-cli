@@ -115,6 +115,12 @@
       "exportLogs": true,
       "exportMetrics": true,
       "captureConsoleLogs": true
+    },
+    "algolia": {
+      "enabled": false,
+      "applicationId": "<your-algolia-app-id>",
+      "indexName": "products",
+      "searchOnlyApiKey": "<your-algolia-search-only-key>"
     }
   },
   "tokens": {
@@ -130,7 +136,8 @@
     "grafana": "REPLACE_ME",
     "newrelic": "REPLACE_ME",
     "clerk": "REPLACE_ME",
-    "otlp": "REPLACE_ME"
+    "otlp": "REPLACE_ME",
+    "algolia": "<your-algolia-admin-api-key>"
   },
   "options": {
     "dryRun": true,
