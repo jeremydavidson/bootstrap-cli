@@ -1,0 +1,21 @@
+---
+title: Algolia
+description: Connect an existing Algolia application and search index.
+---
+
+The Algolia adapter uses an admin API key only during setup to verify the existing
+index. The generated application receives the application ID, index name, and
+search-only API key. The admin key is never written to application environment files.
+
+```json
+{
+  "algolia": {
+    "enabled": true,
+    "applicationId": "<your-algolia-app-id>",
+    "indexName": "products",
+    "searchOnlyApiKey": "<your-algolia-search-only-key>"
+  }
+}
+```
+
+The generated `lib/algolia.ts` exports a browser-safe Algolia Lite client.

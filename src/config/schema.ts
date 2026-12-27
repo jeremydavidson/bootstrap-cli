@@ -12,6 +12,9 @@ export const ServiceCategorySchema = z.enum([
   "database",
   "uptime",
   "auth",
+  "cache",
+  "storage",
+  "search",
 ])
 
 /**
@@ -45,6 +48,7 @@ export const ServiceIdSchema = z.enum([
   "r2",
   "s3",
   "vercel-analytics",
+  "algolia",
 ])
 
 /**
@@ -486,6 +490,21 @@ export const VercelAnalyticsServiceConfigSchema = z.object({
 export type VercelAnalyticsServiceConfig = z.infer<typeof VercelAnalyticsServiceConfigSchema>
 
 /**
+ * Zod schema for an existing Algolia application and search index.
+ */
+export const AlgoliaServiceConfigSchema = z.object({
+  enabled: z.boolean().default(true),
+  applicationId: z.string().min(1),
+  indexName: z.string().min(1),
+  searchOnlyApiKey: z.string().min(1),
+})
+
+/**
+ * Algolia service settings from bootstrap.config.json.
+ */
+export type AlgoliaServiceConfig = z.infer<typeof AlgoliaServiceConfigSchema>
+
+/**
  * Zod schema for optional per-service master API tokens.
  */
 export const MasterTokensSchema = z.object({
@@ -511,6 +530,7 @@ export const MasterTokensSchema = z.object({
   r2: z.string().min(1).optional(),
   s3: z.string().min(1).optional(),
   "vercel-analytics": z.string().min(1).optional(),
+  algolia: z.string().min(1).optional(),
 })
 
 /**
@@ -544,6 +564,7 @@ export const ServicesConfigSchema = z.object({
   r2: R2ServiceConfigSchema.optional(),
   s3: S3ServiceConfigSchema.optional(),
   "vercel-analytics": VercelAnalyticsServiceConfigSchema.optional(),
+  algolia: AlgoliaServiceConfigSchema.optional(),
 })
 
 /**

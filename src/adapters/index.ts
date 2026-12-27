@@ -1,4 +1,5 @@
 import type { ServiceId } from "../config/schema.js"
+import { algoliaAdapter } from "./algolia.adapter.js"
 import type { AnyServiceAdapter } from "./base.js"
 import { betterAuthAdapter } from "./better-auth.adapter.js"
 import { betterstackAdapter } from "./betterstack.adapter.js"
@@ -27,6 +28,7 @@ import { vercelAnalyticsAdapter } from "./vercel-analytics.adapter.js"
  * Built-in service adapters keyed by {@link ServiceId}.
  */
 const ADAPTERS = {
+  algolia: algoliaAdapter,
   sentry: sentryAdapter,
   posthog: posthogAdapter,
   resend: resendAdapter,

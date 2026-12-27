@@ -81,6 +81,17 @@ bootstrap-cli --config ./bootstrap.config.json --non-interactive
 - **Turso** — create database, retrieve connection URI + auth token
 - **Grafana Cloud** — look up (or create) a stack, mint an OTLP write token, inject `@vercel/otel` over OTLP/HTTP for traces, logs, and metrics
 - **New Relic** — create or reuse an ingest license key, inject the same OpenTelemetry SDK targeting New Relic’s OTLP traces/logs/metrics endpoints
+- **Clerk** — create or reuse an authentication instance and inject Clerk Next.js configuration
+- **Stripe** — reuse test-mode keys and validate account access
+- **Neon** — inject a Neon Postgres connection and verify `SELECT 1`
+- **Supabase** — create or reuse a project, inject SSR clients, and verify health
+- **Upstash Redis** — provision or reuse a REST database and verify `PING`
+- **Better Auth** — generate a self-hosted auth secret using an existing Postgres database
+- **Datadog** — configure OTLP traces, logs, and metrics
+- **Cloudflare R2** — provision or reuse an object-storage bucket
+- **Amazon S3** — provision or reuse an object-storage bucket with AWS credential modes
+- **Vercel Analytics** — inject Web Analytics and Speed Insights
+- **Algolia** — connect an existing search app and index with a search-only browser key
 
 ## CLI flags
 
