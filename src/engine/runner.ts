@@ -15,6 +15,7 @@ import {
 } from "../config/schema.js"
 import { logger } from "../ui/logger.js"
 import { renderWalkthrough } from "../ui/walkthrough.js"
+import { scaffoldInfrastructure } from "./infra-scaffold.js"
 import { installPackages } from "./installer.js"
 import {
   describeNextApp,
@@ -93,7 +94,7 @@ export async function runBootstrap(
   config: BootstrapConfig,
 ): Promise<RunnerResult> {
   const enabled = getEnabledServiceIds(config.services)
-  if (enabled.length === 0) {
+  if (enabled.length === 0 && !config.infra?.enabled) {
     throw new Error("No services enabled in configuration")
   }
 
@@ -332,6 +333,20 @@ export async function runBootstrap(
         }
       }),
     )
+  }
+
+  if (config.infra?.enabled) {
+    if (dryRun) {
+      logger.info(`[dry-run] Would scaffold ${config.infra.iac} infrastructure in infra/`)
+    } else {
+      try {
+        const files = scaffoldInfrastructure(targetDir, config)
+        logger.success(`Scaffolded infrastructure: ${files.join(", ")}`)
+      } catch (error) {
+        logger.error(`Infrastructure scaffolding failed: ${errorMessage(error)}`)
+        throw error
+      }
+    }
   }
 
   if (config.options.walkthrough && !dryRun) {
