@@ -564,11 +564,17 @@ async function maybeSaveConfig(
 
   const configPath = resolve(config.targetDir, "bootstrap.config.json")
   const saveMode = await promptConfigSaveMode(configPath)
-  saveBootstrapConfig(configPath, config, includeTokens, saveMode)
+  const persistedTokens = config.tokens
+    ? Object.fromEntries(
+      Object.entries(config.tokens).filter(([service]) => service !== "algolia"),
+    ) as MasterTokens
+    : undefined
+  const persistedConfig = { ...config, tokens: persistedTokens }
+  saveBootstrapConfig(configPath, persistedConfig, includeTokens, saveMode)
 
   const secretsPath = resolve(config.targetDir, ".env.bootstrap")
   saveBootstrapSecrets(secretsPath, secretsByService, {
-    tokens: includeTokens ? undefined : config.tokens,
+    tokens: includeTokens ? undefined : persistedTokens,
     outcomes: outcomes.map((o) => ({
       service: o.service as ServiceId,
       stage: o.stage as "provision" | "inject" | "validate" | "walkthrough",
