@@ -668,7 +668,17 @@ export async function main(argv = process.argv): Promise<void> {
         }
 
         const effectiveConfig = opts.infra
-          ? { ...config, infra: { ...(config.infra ?? {}), enabled: true } }
+          ? {
+            ...config,
+            infra: {
+              enabled: true,
+              iac: "pulumi" as const,
+              cloud: "aws" as const,
+              runtime: "serverless" as const,
+              database: "auto" as const,
+              ...(config.infra ?? {}),
+            },
+          }
           : config
         const result = await runBootstrap(effectiveConfig as BootstrapConfig)
         await maybeSaveConfig(

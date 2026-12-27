@@ -21,6 +21,13 @@ function projectName(targetDir: string): string {
   }
 }
 
+function safeScalar(value: string, label: string): string {
+  if (!/^[a-zA-Z0-9._/-]+$/.test(value)) {
+    throw new Error(`Invalid infrastructure ${label}`)
+  }
+  return value
+}
+
 function context(targetDir: string, config: BootstrapConfig): InfraContext {
   const infra = (config.infra ?? {}) as InfraConfig
   const envExample = existsSync(join(targetDir, ".env.example"))
@@ -28,12 +35,13 @@ function context(targetDir: string, config: BootstrapConfig): InfraContext {
     : ""
   const envKeys = [...envExample.matchAll(/^([A-Z][A-Z0-9_]*)=/gm)].map((match) => match[1] ?? "")
   return {
-    project: projectName(targetDir),
+    project: safeScalar(projectName(targetDir), "project name"),
     cloud: infra.cloud ?? "aws",
     runtime: infra.runtime ?? "serverless",
     database: infra.database ?? "auto",
-    location: infra.location
+    location: safeScalar(infra.location
       ?? ({ aws: "us-west-2", gcp: "us-central1", azure: "westus2" }[infra.cloud ?? "aws"]),
+    "location"),
     envKeys,
   }
 }
@@ -43,6 +51,8 @@ function pulumiFiles(ctx: InfraContext): Record<string, string> {
     "Pulumi.yaml": `name: ${ctx.project}
 runtime: nodejs
 description: Serverless-first ${ctx.cloud} deployment scaffold
+`,
+    "package.json": `{"private":true,"type":"module","dependencies":{"@pulumi/pulumi":"latest"}}
 `,
     "Pulumi.dev.yaml": `config:
   project: ${ctx.project}
@@ -134,6 +144,8 @@ function cdkFiles(ctx: InfraContext): Record<string, string> {
   }
 }
 `,
+    "package.json": `{"private":true,"dependencies":{"aws-cdk-lib":"latest","constructs":"latest","ts-node":"latest"}}
+`,
     "bin/app.ts": `import { App } from "aws-cdk-lib"
 import { DeploymentStack } from "../lib/deployment-stack"
 
@@ -167,13 +179,8 @@ export function scaffoldInfrastructure(targetDir: string, config: BootstrapConfi
     throw new Error("AWS CDK scaffolding is only available for AWS")
   }
   const root = join(targetDir, "infra")
-  const marker = infra.iac === "pulumi"
-    ? "Pulumi.yaml"
-    : infra.iac === "terraform"
-      ? "main.tf"
-      : "cdk.json"
-  if (existsSync(join(root, marker))) {
-    throw new Error(`Refusing to overwrite existing ${marker}`)
+  if (existsSync(root)) {
+    throw new Error("Refusing to overwrite existing infrastructure directory")
   }
   const files = infra.iac === "pulumi"
     ? pulumiFiles(context(targetDir, config))

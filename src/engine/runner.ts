@@ -344,6 +344,7 @@ export async function runBootstrap(
         logger.success(`Scaffolded infrastructure: ${files.join(", ")}`)
       } catch (error) {
         logger.error(`Infrastructure scaffolding failed: ${errorMessage(error)}`)
+        throw error
       }
     }
   }
