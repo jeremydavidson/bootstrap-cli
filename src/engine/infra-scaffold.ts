@@ -144,7 +144,7 @@ function cdkFiles(ctx: InfraContext): Record<string, string> {
   }
 }
 `,
-    "package.json": `{"private":true,"dependencies":{"aws-cdk-lib":"latest","constructs":"latest","ts-node":"latest"}}
+    "package.json": `{"private":true,"dependencies":{"aws-cdk":"latest","aws-cdk-lib":"latest","constructs":"latest","ts-node":"latest","typescript":"latest"}}
 `,
     "bin/app.ts": `import { App } from "aws-cdk-lib"
 import { DeploymentStack } from "../lib/deployment-stack"
