@@ -4,40 +4,40 @@ overview: Add eleven new Next.js adapters in the previously ranked order (R2 and
 todos:
   - id: clerk-adapter
     content: Add Clerk adapter, schema/registry/harness/docs, tests, commit
-    status: pending
+    status: completed
   - id: stripe-adapter
     content: Add Stripe adapter with test-mode keys, webhook inject, tests, commit
-    status: pending
+    status: completed
   - id: neon-adapter
     content: Add Neon Postgres adapter, connection env, SELECT 1 proof, tests, commit
-    status: pending
+    status: completed
   - id: supabase-adapter
     content: Add Supabase adapter (project + keys + SSR client), tests, commit
-    status: pending
+    status: completed
   - id: upstash-adapter
     content: Add Upstash Redis REST adapter, PING proof, tests, commit
-    status: pending
+    status: completed
   - id: better-auth-adapter
     content: Add Better Auth adapter using DATABASE_URL and generated secret, tests, commit
-    status: pending
+    status: completed
   - id: datadog-adapter
     content: Add Datadog OTLP adapter reusing shared OTel module, tests, commit
-    status: pending
+    status: completed
   - id: r2-adapter
     content: Add Cloudflare R2 bucket adapter reusing Cloudflare tokens, tests, commit
-    status: pending
+    status: completed
   - id: s3-adapter
     content: Add AWS S3 adapter with SES-style auth modes, tests, commit
-    status: pending
+    status: completed
   - id: vercel-analytics-adapter
     content: Add Vercel Analytics and Speed Insights inject adapter, tests, commit
-    status: pending
+    status: completed
   - id: algolia-adapter
     content: Add Algolia existing-app adapter, search key + index, tests, commit
-    status: pending
+    status: completed
   - id: docs-limitations
     content: Update README services list and drop the no-auth limitation
-    status: pending
+    status: completed
 isProject: false
 ---
 
