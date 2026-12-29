@@ -5,6 +5,8 @@ import type { ServiceCategory, ValidationResult, WalkthroughData } from "../conf
  */
 export interface PromptOptionsContext {
   masterToken?: string
+  /** True when only Expo or React Native apps were selected. */
+  nativeOnly?: boolean
 }
 
 /**

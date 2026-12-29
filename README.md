@@ -1,7 +1,7 @@
 # Bootstrap CLI
 
-Provision, configure, and validate developer service integrations in an existing
-Next.js application from one repeatable command.
+Provision, configure, and validate developer service integrations in existing
+Next.js, Expo, and React Native applications from one repeatable command.
 
 [![CI](https://github.com/jeremydavidson/bootstrap-cli/actions/workflows/ci.yml/badge.svg)](https://github.com/jeremydavidson/bootstrap-cli/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/%40jeremydavidson%2Fbootstrap-cli)](https://www.npmjs.com/package/@crossingcontour/bootstrap-cli)
@@ -18,7 +18,7 @@ The reproducible terminal demo script is in [`demo/bootstrap-cli.tape`](demo/boo
 ## Quick start
 
 ```bash
-npx @crossingcontour/bootstrap-cli --dir /path/to/your-next-app
+npx @crossingcontour/bootstrap-cli --dir /path/to/your-app
 ```
 
 For CI or repeatable local runs:
@@ -39,8 +39,8 @@ and integration code that is hard to verify. Bootstrap CLI provides one adapter 
 and one staged runner: discover the app, provision resources, install dependencies,
 inject code, validate the integration, and report failures by service.
 
-The project is intentionally Next.js-first. It supports Next.js 15 and 16, including
-monorepos and both `app` and `src/app` layouts.
+It supports Next.js 15 and 16, Expo, and bare React Native, including monorepos and
+both `app` and `src/app` layouts.
 
 ## Run against any project
 
@@ -105,6 +105,7 @@ bootstrap-cli --config ./bootstrap.config.json --non-interactive
 | `--walkthrough` | Show live post-implementation dashboard |
 | `--inject-test-harness` | Inject self-contained `/platform-lab` proof pages (fetch only, no extra npm deps) |
 | `--next-app <path>` | Next.js app relative to `--dir`. Repeat once per app in a monorepo |
+| `--expo-app <path>` | Expo or React Native app relative to `--dir`. Repeat once per app |
 | `--upgrade-next` | Run `@next/codemod upgrade latest` when Next.js is older than 15 |
 | `--allow-unsupported-next` | Continue when Next.js is outside 15.x-16.x |
 
@@ -147,6 +148,40 @@ bootstrap-cli --config ./bootstrap.config.json --non-interactive --upgrade-next
   "allowUnsupportedNext": false
 }
 ```
+
+## Expo and React Native apps
+
+The CLI scans the target directory for Next.js, Expo, and React Native apps and asks
+which to configure. When it finds none, it asks which folder to bootstrap anyway. In
+non-interactive mode, a single app is used; several need `--next-app` and
+`--expo-app`, or `options.nextApps` and `options.expoApps`.
+
+```bash
+bootstrap-cli --dir /path/to/monorepo --next-app apps/web --expo-app apps/mobile
+```
+
+Every service is supported. What lands in the app depends on where the SDK can run:
+
+- **Env files.** Values go to each existing `.env` and `.env.local` (or a new
+  `.env.local`) in the app, or in the workspace root when that is where the
+  `EXPO_PUBLIC_` variables live. New keys are listed in `.env.example` with empty
+  values. Files tracked by git are not written to.
+- **Secrets.** Browser-safe values use the `EXPO_PUBLIC_` prefix. Everything else has
+  no prefix, so Metro never inlines it.
+- **In-app SDKs.** Sentry, PostHog, Clerk, Stripe, Supabase, Algolia, Better Auth,
+  Better Stack, and Vercel Analytics (Expo web) get modules in `lib/bootstrap/`, and
+  the root layout or `App` is wrapped with `withBootstrap`. An app that already
+  depends on an SDK keeps its own setup.
+- **Server helpers.** Email, SMS, database, storage, cache, and OpenTelemetry helpers,
+  plus server startup checks, go to `server/bootstrap/` (or `server/src/bootstrap/`).
+  Import them only from server code and call `runStartupChecks()` at boot.
+- **Native config.** Packages are installed with `expo install`, config plugins are
+  added to `app.json`, and Sentry's Metro config is applied when `metro.config.js` is
+  missing or unmodified. With only `app.config.ts`, the CLI prints the plugins to add.
+- **Checks and test harness.** The app logs masked public variables at startup.
+  The harness is a `platform-lab` screen.
+
+Sentry Expo projects use `"platform": "react-native"`.
 
 ## Example config
 
@@ -250,7 +285,9 @@ yarn docs:api
 
 ## Limitations
 
-- Next.js 15 and 16 are the supported framework versions.
+- Next.js 15 and 16 are the supported Next.js versions.
+- React Native cannot run most server SDKs. Those helpers need an Expo API route or a
+  backend to call them.
 - The CLI mutates an existing application; it is not a general-purpose app generator.
 - Generic OTLP/HTTP supports compatible collectors and vendors through custom headers.
 - Vendor APIs, account permissions, regional availability, and DNS propagation can

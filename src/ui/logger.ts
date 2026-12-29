@@ -29,15 +29,29 @@ export function maskSecrets(message: string): string {
   return masked
 }
 
+let muted = false
+
 /**
  * Console logger that masks secrets before printing.
  */
 export const logger = {
+  async quietly<T>(task: () => Promise<T>): Promise<T> {
+    muted = true
+    try {
+      return await task()
+    } finally {
+      muted = false
+    }
+  },
+
   info(message: string): void {
     console.log(pc.cyan("ℹ"), maskSecrets(message))
   },
 
   success(message: string): void {
+    if (muted) {
+      return
+    }
     console.log(pc.green("✔"), maskSecrets(message))
   },
 

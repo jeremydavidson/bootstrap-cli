@@ -14,7 +14,7 @@ import {
 import { upsertEnvVars } from "../engine/env.js"
 import { fetchJson, HttpError } from "../engine/http.js"
 import { logger } from "../ui/logger.js"
-import type { ServiceAdapter } from "./base.js"
+import type { PromptOptionsContext, ServiceAdapter } from "./base.js"
 
 /**
  * Zod schema for interactive/runtime config used by the Sentry error monitoring adapter.
@@ -243,7 +243,7 @@ export class SentryAdapter implements ServiceAdapter<SentryAdapterConfig, Sentry
   readonly category = "observability" as const
   readonly packages = ["@sentry/nextjs"]
 
-  async promptOptions(): Promise<SentryAdapterConfig> {
+  async promptOptions(context?: PromptOptionsContext): Promise<SentryAdapterConfig> {
     const { text, select } = await import("@clack/prompts")
     const mode = await select({
       message: "Sentry project setup",
@@ -278,8 +278,10 @@ export class SentryAdapter implements ServiceAdapter<SentryAdapterConfig, Sentry
       }
       const platform = await select({
         message: "Sentry platform (for local config files)",
+        initialValue: context?.nativeOnly ? "react-native" : "javascript-nextjs",
         options: [
           { value: "javascript-nextjs", label: "Next.js" },
+          { value: "react-native", label: "React Native / Expo" },
           { value: "javascript", label: "Browser JS" },
           { value: "node", label: "Node.js" },
         ],
@@ -311,8 +313,10 @@ export class SentryAdapter implements ServiceAdapter<SentryAdapterConfig, Sentry
     })
     const platform = await select({
       message: "Sentry platform",
+      initialValue: context?.nativeOnly ? "react-native" : "javascript-nextjs",
       options: [
         { value: "javascript-nextjs", label: "Next.js" },
+        { value: "react-native", label: "React Native / Expo" },
         { value: "javascript", label: "Browser JS" },
         { value: "node", label: "Node.js" },
       ],

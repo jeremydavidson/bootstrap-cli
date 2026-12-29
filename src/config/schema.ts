@@ -74,7 +74,7 @@ export const SentryServiceConfigSchema = z.object({
   teamSlug: z.string().min(1).optional(),
   projectName: z.string().min(1),
   projectSlug: z.string().min(1).optional(),
-  platform: z.enum(["javascript-nextjs", "javascript", "node"]).default("javascript-nextjs"),
+  platform: z.enum(["javascript-nextjs", "react-native", "javascript", "node"]).default("javascript-nextjs"),
 })
 
 /**
@@ -602,6 +602,7 @@ export const BootstrapConfigSchema = z.object({
     injectTestHarness: z.boolean().default(false),
     packageManager: z.enum(["pnpm", "npm", "yarn", "bun"]).optional(),
     nextApps: z.array(z.string().min(1)).optional(),
+    expoApps: z.array(z.string().min(1)).optional(),
     upgradeNext: z.boolean().default(false),
     allowUnsupportedNext: z.boolean().default(false),
   }).default({}),

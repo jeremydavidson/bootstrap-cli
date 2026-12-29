@@ -1,11 +1,11 @@
 ---
 title: Bootstrap CLI
-description: Provision and validate developer service integrations in an existing Next.js application.
-keywords: [Next.js, CLI, observability, integrations]
+description: Provision and validate developer service integrations in existing Next.js, Expo, and React Native apps.
+keywords: [Next.js, Expo, React Native, CLI, observability, integrations]
 ---
 
 Bootstrap CLI turns vendor setup into a repeatable, reviewable workflow. It
-discovers Next.js applications, provisions selected services, installs their
+discovers Next.js, Expo, and React Native applications, provisions selected services, installs their
 dependencies, injects integration code, and validates the result.
 
 <Card title="Quickstart" icon="rocket" href="/quickstart">
@@ -24,9 +24,15 @@ dependencies, injects integration code, and validates the result.
   Browse TypeDoc generated from TSDoc in `src/` (published on the `docs` branch).
 </Card>
 
+## Expo and React Native
+
+Browser-safe values are written with the `EXPO_PUBLIC_` prefix and server secrets
+without one. In-app SDKs are wired into the root layout, and server helpers go to
+`server/bootstrap/` for an API route or backend to import.
+
 ## Scope
 
-The CLI is intentionally Next.js-first and supports Next.js 15 and 16. It
+The CLI supports Next.js 15 and 16, Expo, and bare React Native. It
 handles app and `src/app` layouts, monorepos, and npm, pnpm, Yarn, and Bun.
 
 It is not a general framework generator. It changes an existing application
