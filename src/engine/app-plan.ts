@@ -1,6 +1,6 @@
 import { existsSync } from "node:fs"
 import { homedir } from "node:os"
-import { dirname, relative, resolve, sep } from "node:path"
+import { dirname, join, relative, resolve, sep } from "node:path"
 
 import type { BootstrapConfig } from "../config/schema.js"
 import { discoverExpoApps, type ExpoAppProject, inspectExpoApp } from "./expo/discover.js"
@@ -39,7 +39,7 @@ export function detectApps(scanRoot: string): DetectedApps {
     return { next: [], expo: [], pulumi: [] }
   }
   const pulumi = root === homedir() || dirname(root) === root ? [] : discoverPulumiProjects(root)
-  if (!shouldScanTree(root)) {
+  if (!shouldScanTree(root) && !existsSync(join(root, "Pulumi.yaml"))) {
     return { next: [], expo: [], pulumi }
   }
   return { next: discoverNextApps(root), expo: discoverExpoApps(root), pulumi }

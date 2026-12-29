@@ -87,6 +87,15 @@ describe("Pulumi detection", () => {
     expect(detectApps(root).pulumi.map((found) => found.relativeRoot)).toEqual(["deploy/aws"])
   })
 
+  it("keeps finding apps under a root that only has Pulumi.yaml", () => {
+    rmSync(join(root, "package.json"))
+    write("Pulumi.yaml", "name: top\nruntime: nodejs\n")
+    write("mobile/package.json", "{\"dependencies\":{\"expo\":\"~58.0.0\"}}")
+    write("mobile/app.json", "{\"expo\":{}}")
+
+    expect(detectApps(root).expo.map((app) => app.relativeRoot)).toEqual(["mobile"])
+  })
+
   it("configures no apps when only infrastructure was chosen", () => {
     expect(resolveAppPlan(root, { nextApps: [], expoApps: [] }))
       .toEqual({ apps: [], nextRoots: [], expoApps: [] })
