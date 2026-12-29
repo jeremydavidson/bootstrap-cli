@@ -419,7 +419,7 @@ export const PUBLIC_KEYS: Record<ServiceId, string[]> = {
   ses: [],
   twilio: [],
   telnyx: [],
-  betterstack: ["EXPO_PUBLIC_BETTER_STACK_SOURCE_TOKEN"],
+  betterstack: ["EXPO_PUBLIC_BETTER_STACK_SOURCE_TOKEN", "EXPO_PUBLIC_BETTER_STACK_INGESTING_URL"],
   turso: [],
   grafana: [],
   newrelic: [],
@@ -434,5 +434,9 @@ export const PUBLIC_KEYS: Record<ServiceId, string[]> = {
   r2: [],
   s3: [],
   "vercel-analytics": [],
-  algolia: ["EXPO_PUBLIC_ALGOLIA_APP_ID", "EXPO_PUBLIC_ALGOLIA_SEARCH_KEY"],
+  algolia: [
+    "EXPO_PUBLIC_ALGOLIA_APP_ID",
+    "EXPO_PUBLIC_ALGOLIA_SEARCH_KEY",
+    "EXPO_PUBLIC_ALGOLIA_INDEX_NAME",
+  ],
 }

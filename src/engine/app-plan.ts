@@ -78,8 +78,11 @@ export function resolveAppPlan(
     if (match) {
       return match
     }
-    if (nothingDetected && isExistingInside(root, wanted)) {
-      return inspectExpoApp(wanted, root)
+    if (isExistingInside(root, wanted)) {
+      const app = inspectExpoApp(wanted, root)
+      if (nothingDetected || app.dependencies.expo || app.dependencies["react-native"]) {
+        return app
+      }
     }
     throw new Error(
       `Could not find Expo app(s) ${value}. `

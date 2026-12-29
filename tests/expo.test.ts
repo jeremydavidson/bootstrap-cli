@@ -99,6 +99,14 @@ describe("app detection", () => {
     expect(resolveAppPlan(root, {}).expoApps).toHaveLength(1)
   })
 
+  it("accepts an explicit app that the scan missed", () => {
+    expoApp("apps/mobile")
+    write("vendor/dist/app/package.json", { dependencies: { expo: "~58.0.0" } })
+
+    expect(resolveAppPlan(root, { expoApps: ["vendor/dist/app"] }).expoApps).toHaveLength(1)
+    expect(() => resolveAppPlan(root, { expoApps: ["vendor"] })).toThrow("Could not find Expo app")
+  })
+
   it("accepts a chosen folder when nothing is detected", () => {
     write("somewhere/package.json", {})
 
@@ -137,6 +145,28 @@ describe("env files", () => {
     expect(read(".env")).toBe("KEEP=1\n")
     expect(parse(read(".env.local"))).toEqual({ TOKEN: "fake-token" })
     expect(read(".gitignore")).toContain(".env.local")
+  })
+
+  it("adds an ignore rule before the folder is a git repository", () => {
+    writeEnvFiles(root, { TOKEN: "fake-token" })
+    writeEnvFiles(root, { TOKEN: "fake-token" })
+
+    expect(read(".gitignore")).toBe(".env.local\n")
+  })
+
+  it("refuses to recreate a tracked env file that was deleted", () => {
+    write(".env.local", "KEEP=1\n")
+    spawnSync("git", ["init", "-q"], { cwd: root })
+    spawnSync("git", ["add", ".env.local"], { cwd: root })
+    rmSync(join(root, ".env.local"))
+
+    expect(() => writeEnvFiles(root, { TOKEN: "fake-token" })).toThrow("tracked by git")
+  })
+
+  it("writes no secrets when git cannot report on a repository", () => {
+    write(".git", "gitdir: /nonexistent\n")
+
+    expect(() => writeEnvFiles(root, { TOKEN: "fake-token" })).toThrow("git could not check it")
   })
 
   it("prefixes only public variables for Expo", () => {
@@ -221,40 +251,87 @@ describe("Expo injection", () => {
     expect(opts.install).toHaveBeenCalledWith(join(root, "apps/mobile/server"), ["resend"], undefined)
   })
 
-  it("supports a bare React Native app", async () => {
+  it("writes only env files and server helpers for bare React Native", async () => {
     write("bare/package.json", { dependencies: { "react-native": "0.88.1" } })
     write("bare/App.tsx", "export default function App() { return null }\n")
-    write("bare/metro.config.js", "const { getDefaultConfig } = require(\"expo/metro-config\")\n\n"
-      + "module.exports = getDefaultConfig(__dirname)\n")
-    const install = vi.fn(async () => "yarn" as const)
+    const opts = options()
 
     const failures = await injectExpoApp(
       inspectExpoApp(join(root, "bare"), root),
-      provisioned("sentry", "vercel-analytics"),
-      options({ install }),
+      provisioned("sentry", "resend"),
+      opts,
     )
 
     expect(failures).toEqual({})
-    expect(read("bare/App.tsx")).toContain("./lib/bootstrap/providers")
-    expect(read("bare/lib/bootstrap/providers.tsx")).toContain("wrapWithSentry(Wrapped)")
-    expect(read("bare/metro.config.js")).toContain("getSentryExpoConfig(__dirname)")
-    expect(existsSync(join(root, "bare/components/PlatformLab.tsx"))).toBe(true)
-    expect(install).toHaveBeenCalled()
+    expect(read("bare/.env.local")).toContain("EXPO_PUBLIC_SENTRY_DSN")
+    expect(existsSync(join(root, "bare/server/bootstrap/resend.ts"))).toBe(true)
+    expect(existsSync(join(root, "bare/lib"))).toBe(false)
+    expect(existsSync(join(root, "bare/metro.config.js"))).toBe(false)
+    expect(read("bare/App.tsx")).not.toContain("withBootstrap")
+    expect(opts.run).not.toHaveBeenCalled()
   })
 
-  it("adds no config plugins when the client install fails", async () => {
+  it("reports a failed client install and writes nothing that imports the SDK", async () => {
     expoApp("apps/mobile")
     const run = vi.fn(async () => {
       throw new Error("offline")
     })
 
-    await injectExpoApp(
+    const failures = await injectExpoApp(
       inspectExpoApp(join(root, "apps/mobile"), root),
       provisioned("stripe"),
       options({ run }),
     )
 
+    expect(failures.stripe).toContain("offline")
     expect(JSON.parse(read("apps/mobile/app.json")).expo.plugins).toEqual(["expo-router"])
+    expect(existsSync(join(root, "apps/mobile/lib/bootstrap/stripe.tsx"))).toBe(false)
+    expect(read("apps/mobile/lib/bootstrap/providers.tsx")).not.toContain("Stripe")
+  })
+
+  it("reports a failed server install for the services that needed it", async () => {
+    expoApp("apps/mobile")
+    const install = vi.fn(async () => {
+      throw new Error("offline")
+    })
+
+    const failures = await injectExpoApp(
+      inspectExpoApp(join(root, "apps/mobile"), root),
+      provisioned("resend", "algolia"),
+      options({ install }),
+    )
+
+    expect(failures.resend).toContain("offline")
+    expect(failures.algolia).toBeUndefined()
+  })
+
+  it("leaves an unreadable app.json and a non-js Metro config alone", async () => {
+    expoApp("apps/mobile")
+    write("apps/mobile/app.json", "{ not json")
+    write("apps/mobile/metro.config.cjs", "module.exports = {}\n")
+
+    const failures = await injectExpoApp(
+      inspectExpoApp(join(root, "apps/mobile"), root),
+      provisioned("sentry"),
+      options(),
+    )
+
+    expect(failures).toEqual({})
+    expect(read("apps/mobile/app.json")).toBe("{ not json")
+    expect(existsSync(join(root, "apps/mobile/metro.config.js"))).toBe(false)
+  })
+
+  it("edits app.json only when the dynamic config builds on it", async () => {
+    expoApp("apps/mobile")
+    write("apps/mobile/app.config.ts", "export default { name: \"demo\" }\n")
+    const app = inspectExpoApp(join(root, "apps/mobile"), root)
+
+    await injectExpoApp(app, provisioned("sentry"), options())
+    expect(JSON.parse(read("apps/mobile/app.json")).expo.plugins).toEqual(["expo-router"])
+
+    write("apps/mobile/app.config.ts", "export default ({ config }) => ({ ...config })\n")
+    await injectExpoApp(app, provisioned("sentry"), options())
+    expect(JSON.parse(read("apps/mobile/app.json")).expo.plugins).toContain("@sentry/react-native")
   })
 
   it("passes options to config plugins that require them and uses the local Expo CLI", async () => {

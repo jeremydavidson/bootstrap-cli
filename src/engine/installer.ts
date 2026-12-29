@@ -77,6 +77,16 @@ export function installEnv(): NodeJS.ProcessEnv {
 }
 
 /**
+ * Quotes arguments that cmd.exe would read as operators, such as the `<` and `^`
+ * in version ranges, when a command runs through a Windows shell.
+ */
+export function quoteForShell(args: string[], platform: NodeJS.Platform = process.platform): string[] {
+  return platform === "win32"
+    ? args.map((arg) => (/[<>^|&]/.test(arg) ? `"${arg}"` : arg))
+    : args
+}
+
+/**
  * Installs the given packages using the detected package manager.
  */
 export async function installPackages(
@@ -101,7 +111,7 @@ export async function installPackages(
   logger.info(`Installing ${unique.join(", ")} with ${manager}…`)
 
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(manager, args, {
+    const child = spawn(manager, quoteForShell(args), {
       cwd: targetDir,
       env: installEnv(),
       stdio: "inherit",

@@ -162,22 +162,28 @@ bootstrap-cli --dir /path/to/monorepo --next-app apps/web --expo-app apps/mobile
 
 Every service is supported. What lands in the app depends on where the SDK can run:
 
+In-app wiring needs Expo's tooling to load `EXPO_PUBLIC_` values. A bare React Native app
+without the `expo` package gets env files and server helpers only. Run
+`npx install-expo-modules@latest` first to get the rest.
+
 - **Env files.** Values go to each existing `.env` and `.env.local` (or a new
   `.env.local`) in the app, or in the workspace root when that is where the
   `EXPO_PUBLIC_` variables live. New keys are listed in `.env.example` with empty
-  values. Files tracked by git are not written to.
+  values. Files tracked by git, or that git cannot check, are not written to.
 - **Secrets.** Browser-safe values use the `EXPO_PUBLIC_` prefix. Everything else has
   no prefix, so Metro never inlines it.
 - **In-app SDKs.** Sentry, PostHog, Clerk, Stripe, Supabase, Algolia, Better Auth,
   Better Stack, and Vercel Analytics (Expo web) get modules in `lib/bootstrap/`, and
   the root layout or `App` is wrapped with `withBootstrap`. An app that already
-  depends on an SDK keeps its own setup.
+  depends on an SDK keeps its own setup. The Better Stack source token
+  ships in the bundle, as it does in the Next.js browser integration. It can only send logs.
 - **Server helpers.** Email, SMS, database, storage, cache, and OpenTelemetry helpers,
   plus server startup checks, go to `server/bootstrap/` (or `server/src/bootstrap/`).
   Import them only from server code and call `runStartupChecks()` at boot.
 - **Native config.** Packages are installed with `expo install`, config plugins are
-  added to `app.json`, and Sentry's Metro config is applied when `metro.config.js` is
-  missing or unmodified. With only `app.config.ts`, the CLI prints the plugins to add.
+  added to `app.json`, and Sentry's Metro config is applied when there is no Metro config or
+  `metro.config.js` is unmodified. With no `app.json`, or an `app.config.ts` that does not
+  build on it, the CLI prints the plugins to add.
 - **Checks and test harness.** The app logs masked public variables at startup.
   The harness is a `platform-lab` screen.
 

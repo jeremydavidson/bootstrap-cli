@@ -6,7 +6,7 @@ import pc from "picocolors"
 const SENSITIVE_PATTERNS = [
   /Bearer\s+[A-Za-z0-9._-]+/gi,
   /(?:token|key|secret|password|dsn|uri|api[_-]?key)[=:]\s*["']?[^\s"',}]+/gi,
-  /https?:\/\/[^\s]+:[^\s]+@[^\s]+/gi,
+  /[a-z][a-z0-9+.-]*:\/\/[^\s/]*:[^\s/]+@[^\s]+/gi,
   /sntrys_[A-Za-z0-9]+/g,
   /phc_[A-Za-z0-9]+/g,
   /re_[A-Za-z0-9]+/g,

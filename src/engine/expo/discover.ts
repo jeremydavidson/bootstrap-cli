@@ -3,7 +3,10 @@ import { join, relative, resolve, sep } from "node:path"
 
 import { type PackageManifest, readPackageManifest, walkProjectDirectories } from "../workspace.js"
 
-const APP_CONFIG_FILES = ["app.config.ts", "app.config.js", "app.config.mjs", "app.config.cjs"]
+/**
+ * Dynamic Expo config file names.
+ */
+export const APP_CONFIG_FILES: readonly string[] = ["app.config.ts", "app.config.js", "app.config.mjs", "app.config.cjs"]
 
 const ENTRY_CANDIDATES = [
   "app/_layout.tsx",
@@ -20,7 +23,10 @@ const ENTRY_CANDIDATES = [
   "src/App.js",
 ]
 
-const METRO_CONFIG_FILES = ["metro.config.js", "metro.config.cjs", "metro.config.ts"]
+/**
+ * Metro config file names.
+ */
+export const METRO_CONFIG_FILES: readonly string[] = ["metro.config.js", "metro.config.cjs", "metro.config.ts"]
 
 /**
  * Discovered Expo or bare React Native application.
