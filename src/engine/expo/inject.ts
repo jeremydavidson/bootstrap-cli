@@ -15,12 +15,13 @@ import {
   parseStartupPlatformsSource,
 } from "../startup-checks.js"
 import { readPackageManifest } from "../workspace.js"
-import type { ExpoAppProject } from "./discover.js"
+import { APP_CONFIG_FILES, type ExpoAppProject, METRO_CONFIG_FILES } from "./discover.js"
 import { wrapDefaultExport } from "./entry.js"
 import {
   buildClientChecksSource,
   buildPlatformLabSource,
   buildProvidersSource,
+  type ClientModule,
   clientModuleFor,
   PUBLIC_KEYS,
   serverPackagesFor,
@@ -60,44 +61,72 @@ export async function injectExpoApp(
     : join(app.rootDir, "server", "bootstrap")
   writeServerFiles(app.rootDir, serverRoot, staged.files, ids)
 
+  const failures = { ...staged.failures }
+  if (app.framework === "expo") {
+    Object.assign(failures, await wireClient(app, injected, Object.keys(env), options))
+  } else {
+    logger.warn(
+      `${app.relativeRoot} is bare React Native, which cannot load EXPO_PUBLIC_ values. Only env files and `
+      + "server helpers were written. Run `npx install-expo-modules@latest`, then run bootstrap-cli again.",
+    )
+  }
+  Object.assign(failures, await installServerPackages(app, injected, options))
+  return failures
+}
+
+/**
+ * Installs client SDKs first, then writes the modules that import them, so a
+ * failed install never leaves the app importing missing packages.
+ */
+async function wireClient(
+  app: ExpoAppProject,
+  injected: ProvisionedService[],
+  keys: string[],
+  options: ExpoInjectOptions,
+): Promise<Partial<Record<ServiceId, string>>> {
   const libDir = existsSync(join(app.rootDir, "src", "lib")) || app.routerDir === "src/app"
     ? "src/lib/bootstrap"
     : "lib/bootstrap"
-  const clientPackages: string[] = []
-  const plugins: string[] = []
+  const wanted: Array<{ id: ServiceId, module: ClientModule }> = []
   for (const service of injected) {
     const module = clientModuleFor(service.id, app.dependencies, service.config)
     if (!module) {
       continue
     }
-    const files = Object.keys(module.files)
-    const ours = files.some((file) => existsSync(join(app.rootDir, libDir, file)))
+    const ours = Object.keys(module.files).some((file) => existsSync(join(app.rootDir, libDir, file)))
     if (!ours && module.integratedBy.some((name) => app.dependencies[name])) {
       logger.info(`${app.relativeRoot} already uses ${service.adapter.name}; only env values were updated`)
       continue
     }
+    wanted.push({ id: service.id, module })
+  }
+
+  const error = await installClientPackages(app, wanted.flatMap(({ module }) => module.packages), options)
+  const failures: Partial<Record<ServiceId, string>> = {}
+  const ready = wanted.filter(({ id, module }) => {
+    if (error && module.packages.some((name) => !app.dependencies[name])) {
+      failures[id] = error
+      return false
+    }
+    return true
+  })
+  for (const { module } of ready) {
     for (const [file, contents] of Object.entries(module.files)) {
       writeBoilerplate(app.rootDir, join(libDir, file), contents)
     }
-    clientPackages.push(...module.packages)
-    plugins.push(...module.plugins)
   }
 
-  writeClientChecks(app.rootDir, libDir, Object.keys(env))
+  writeClientChecks(app.rootDir, libDir, keys)
   if (options.testHarness) {
     writePlatformLab(app)
   }
   wireEntry(app, libDir)
-  if (await installClientPackages(app, clientPackages, options)) {
-    addConfigPlugins(app.rootDir, plugins)
-    if (plugins.includes("@sentry/react-native")) {
-      configureSentryMetro(app.rootDir)
-    }
-  } else if (plugins.length > 0) {
-    logger.warn(`Config plugins were not added. Install the packages, then add: ${[...new Set(plugins)].join(", ")}`)
+  const plugins = ready.flatMap(({ module }) => module.plugins)
+  addConfigPlugins(app.rootDir, plugins)
+  if (plugins.includes("@sentry/react-native")) {
+    configureSentryMetro(app.rootDir)
   }
-  await installServerPackages(app, injected, options)
-  return staged.failures
+  return failures
 }
 
 /**
@@ -117,6 +146,10 @@ export function toExpoEnv(env: Record<string, string>): Record<string, string> {
 function toServerSource(file: string, contents: string): string {
   const source = contents.replaceAll("NEXT_PUBLIC_", "EXPO_PUBLIC_")
   if (file !== "lib/auth.ts") {
+    return source
+  }
+  if (!source.includes("import { betterAuth }") || !source.includes("  appName:")) {
+    logger.warn("Add the expo() plugin from @better-auth/expo to the generated server auth.ts")
     return source
   }
   return source
@@ -243,13 +276,35 @@ const PLUGIN_OPTIONS: Record<string, object> = {
   "@stripe/stripe-react-native": { enableGooglePay: false },
 }
 
+function readAppJson(path: string): AppJson | undefined {
+  if (!existsSync(path)) {
+    return undefined
+  }
+  try {
+    return JSON.parse(readFileSync(path, "utf8")) as AppJson
+  } catch {
+    logger.warn(`${path} is not valid JSON, so it was left unchanged`)
+    return undefined
+  }
+}
+
+/**
+ * A dynamic config replaces app.json unless it takes `config` or imports the file.
+ */
+function ignoresAppJson(appDir: string): boolean {
+  return APP_CONFIG_FILES.some((name) => {
+    const path = join(appDir, name)
+    return existsSync(path) && !/\(\s*\{\s*config\b|app\.json/.test(readFileSync(path, "utf8"))
+  })
+}
+
 function addConfigPlugins(appDir: string, plugins: string[]): void {
   if (plugins.length === 0) {
     return
   }
   const path = join(appDir, "app.json")
-  const parsed = existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) as AppJson : undefined
-  if (!parsed?.expo) {
+  const parsed = readAppJson(path)
+  if (!parsed?.expo || ignoresAppJson(appDir)) {
     logger.warn(`Add these config plugins to your app config: ${[...new Set(plugins)].join(", ")}`)
     return
   }
@@ -269,6 +324,11 @@ function addConfigPlugins(appDir: string, plugins: string[]): void {
 
 function configureSentryMetro(appDir: string): void {
   const path = join(appDir, "metro.config.js")
+  const other = METRO_CONFIG_FILES.find((name) => name !== "metro.config.js" && existsSync(join(appDir, name)))
+  if (!existsSync(path) && other) {
+    logger.warn(`${other} left as is. Use getSentryExpoConfig for Sentry source maps.`)
+    return
+  }
   if (!existsSync(path)) {
     mkdirSync(appDir, { recursive: true })
     writeFileSync(path, `const { getSentryExpoConfig } = require("@sentry/react-native/metro")
@@ -321,27 +381,23 @@ async function installClientPackages(
   app: ExpoAppProject,
   packages: string[],
   options: ExpoInjectOptions,
-): Promise<boolean> {
+): Promise<string | undefined> {
   const missing = [...new Set(packages)].filter((name) => !app.dependencies[name])
   if (missing.length === 0) {
-    return true
+    return undefined
   }
   try {
-    if (app.framework === "expo") {
-      const local = findExpoBinary(app.rootDir, options.scanRoot)
-      await (options.run ?? runProcess)(
-        local ?? "npx",
-        local ? ["install", ...missing] : ["expo", "install", ...missing],
-        app.rootDir,
-      )
-      return true
-    }
-    await (options.install ?? installPackages)(app.rootDir, missing, options.packageManager)
-    return true
+    const local = findExpoBinary(app.rootDir, options.scanRoot)
+    await (options.run ?? runProcess)(
+      local ?? "npx",
+      local ? ["install", ...missing] : ["expo", "install", ...missing],
+      app.rootDir,
+    )
+    return undefined
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    logger.error(`Dependency install failed in ${app.relativeRoot}: ${message}`)
-    return false
+    const message = `Dependency install failed in ${app.relativeRoot}: ${errorText(error)}`
+    logger.error(message)
+    return message
   }
 }
 
@@ -349,23 +405,34 @@ async function installServerPackages(
   app: ExpoAppProject,
   services: ProvisionedService[],
   options: ExpoInjectOptions,
-): Promise<void> {
+): Promise<Partial<Record<ServiceId, string>>> {
   const server = join(app.rootDir, "server")
   const manifest = readPackageManifest(server)
   const target = manifest ? server : app.rootDir
   const present = manifest
     ? { ...manifest.devDependencies, ...manifest.dependencies }
     : app.dependencies
-  const missing = services
-    .flatMap((service) => serverPackagesFor(service.id, service.adapter.packages))
-    .filter((name) => !present[name.replace(/(?<=.)@.*$/, "")])
+  const needed = services.map((service) => ({
+    id: service.id,
+    packages: serverPackagesFor(service.id, service.adapter.packages)
+      .filter((name) => !present[name.replace(/(?<=.)@.*$/, "")]),
+  }))
+  const missing = needed.flatMap((service) => service.packages)
   if (missing.length === 0) {
-    return
+    return {}
   }
   try {
     await (options.install ?? installPackages)(target, missing, options.packageManager)
+    return {}
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error)
-    logger.error(`Server dependency install failed in ${app.relativeRoot}: ${message}`)
+    const message = `Server dependency install failed in ${app.relativeRoot}: ${errorText(error)}`
+    logger.error(message)
+    return Object.fromEntries(
+      needed.filter((service) => service.packages.length > 0).map((service) => [service.id, message]),
+    )
   }
+}
+
+function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error)
 }

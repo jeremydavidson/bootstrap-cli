@@ -35,7 +35,7 @@ export function resolveEnvHome(appDir: string, scanRoot: string): string {
 /**
  * Upserts values into every existing .env and .env.local in a directory (creating
  * .env.local when neither is writable) and lists new keys in .env.example.
- * Files tracked by git are never given secrets.
+ * Files tracked by git, or whose status git cannot report, are never given secrets.
  *
  * @param home - Directory returned by {@link resolveEnvHome}.
  * @param updates - Env values to write.
@@ -50,15 +50,15 @@ export function writeEnvFiles(home: string, updates: Record<string, string>): st
       return false
     }
     if (isTracked(path)) {
-      logger.warn(`${path} is tracked by git, so no values were written to it`)
+      logger.warn(`${path} is tracked by git or git could not check it, so no values were written to it`)
       return false
     }
     return true
   })
   if (targets.length === 0) {
     const fallback = join(home, ".env.local")
-    if (existsSync(fallback)) {
-      throw new Error(`${fallback} is tracked by git; untrack it before writing secrets`)
+    if (isTracked(fallback)) {
+      throw new Error(`${fallback} is tracked by git or git could not check it; fix that before writing secrets`)
     }
     targets.push(fallback)
   }
@@ -89,16 +89,34 @@ function git(path: string, args: string[]): number | null {
   return spawnSync("git", [...args, "--", basename(path)], { cwd: dirname(path), stdio: "ignore" }).status
 }
 
+function insideRepository(path: string): boolean {
+  let dir = dirname(resolve(path))
+  while (!existsSync(join(dir, ".git"))) {
+    if (dirname(dir) === dir) {
+      return false
+    }
+    dir = dirname(dir)
+  }
+  return true
+}
+
+/**
+ * Treats a file as tracked whenever git cannot say otherwise, so a broken or
+ * refused git never results in secrets being written into a committed file.
+ */
 function isTracked(path: string): boolean {
-  return git(path, ["ls-files", "--error-unmatch"]) === 0
+  return insideRepository(path) && git(path, ["ls-files", "--error-unmatch"]) !== 1
 }
 
 function ensureIgnored(path: string): void {
-  if (git(path, ["check-ignore", "-q"]) !== 1) {
+  if (git(path, ["check-ignore", "-q"]) === 0) {
     return
   }
   const ignore = join(dirname(path), ".gitignore")
   const current = existsSync(ignore) ? readFileSync(ignore, "utf8") : ""
+  if (current.split(/\r?\n/).includes(basename(path))) {
+    return
+  }
   const separator = current === "" || current.endsWith("\n") ? "" : "\n"
   writeFileSync(ignore, `${current}${separator}${basename(path)}\n`, "utf8")
   logger.info(`Added ${basename(path)} to ${ignore}`)
