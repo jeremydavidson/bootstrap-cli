@@ -1,7 +1,7 @@
 import { spawn } from "node:child_process"
 
 import { logger, maskSecrets } from "../../ui/logger.js"
-import { type PulumiProject, readStackConfigKeys } from "./discover.js"
+import { type PulumiProject, readStackConfigKeys, readStackSecretKeys } from "./discover.js"
 import { writeProgramHelper } from "./program.js"
 import type { PulumiValue } from "./values.js"
 
@@ -44,6 +44,21 @@ export const runPulumi: PulumiRunner = (args, cwd, input) =>
   })
 
 /**
+ * Fails when a selected stack has no stack file in the project.
+ *
+ * @throws Naming the missing and available stacks.
+ */
+export function assertPulumiStacks(project: PulumiProject, stacks: string[]): void {
+  const unknown = stacks.filter((stack) => !project.stacks.includes(stack))
+  if (unknown.length > 0 || stacks.length === 0) {
+    throw new Error(
+      `${project.relativeRoot} has no stack file for ${unknown.join(", ") || "any selected stack"}. `
+      + `Found: ${project.stacks.join(", ") || "none"}.`,
+    )
+  }
+}
+
+/**
  * Sets provisioned values in each stack's config through the Pulumi CLI, so
  * secrets are encrypted by the stack's own provider, then writes the helper that
  * reads them. Existing keys are kept unless overwrite is set.
@@ -58,13 +73,7 @@ export async function configurePulumiProject(
   if (values.length === 0) {
     return
   }
-  const unknown = options.stacks.filter((stack) => !project.stacks.includes(stack))
-  if (unknown.length > 0 || options.stacks.length === 0) {
-    throw new Error(
-      `${project.relativeRoot} has no stack file for ${unknown.join(", ") || "any selected stack"}. `
-      + `Found: ${project.stacks.join(", ") || "none"}.`,
-    )
-  }
+  assertPulumiStacks(project, options.stacks)
 
   const run = options.run ?? runPulumi
   for (const stack of options.stacks) {
@@ -102,6 +111,10 @@ export async function configurePulumiProject(
     logger.info(`${project.name} uses the ${project.runtime} runtime; read the new config keys in your program`)
     return
   }
-  const helper = writeProgramHelper(project.rootDir, values)
+  const encrypted = new Set(project.stacks.flatMap((stack) => [...readStackSecretKeys(project, stack)]))
+  const helper = writeProgramHelper(project.rootDir, values.map((value) => ({
+    ...value,
+    secret: value.secret || encrypted.has(`${project.name}:${value.key}`) || encrypted.has(value.key),
+  })))
   logger.info(`Spread bootstrapEnvironment() from ${helper} into your function or container environment`)
 }

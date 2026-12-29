@@ -205,8 +205,11 @@ bootstrap-cli --dir /path/to/repo --expo-app . --pulumi-project infra --pulumi-s
 - **Secrets** are encrypted by the stack's own secrets provider and passed to the CLI
   on stdin. A value is stored in plain text only when it is browser-safe or clearly
   not sensitive (region, domain, endpoint). Master tokens and AWS credentials are not
-  written.
-- **Stacks** default to `dev`. Provisioned values are usually development keys, so
+  written. A URL with credentials, a query, or a long path segment is encrypted.
+- **Infrastructure only.** Naming `--pulumi-project` without `--next-app` or
+  `--expo-app` leaves application code and env files alone.
+- **Stacks** default to `dev`, must exist in every selected project, and are checked
+  before anything is provisioned. Provisioned values are usually development keys, so
   choose production stacks deliberately.
 - **Existing keys** are kept unless you pass `--pulumi-overwrite`.
 - **Program access.** For Node.js projects the CLI writes `bootstrap-config.ts` with

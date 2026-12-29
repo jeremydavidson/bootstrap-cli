@@ -68,7 +68,7 @@ describe("Pulumi detection", () => {
     expect(readStackConfigKeys(found[0] as PulumiProject, "dev"))
       .toEqual(new Set(["demo:clerkSecretKey", "aws:region"]))
     expect(resolvePulumiProjects(root, ["infra"])).toHaveLength(1)
-    expect(() => resolvePulumiProjects(root, ["missing"])).toThrow("No Pulumi.yaml")
+    expect(() => resolvePulumiProjects(root, ["missing"])).toThrow("Pulumi project missing")
   })
 
   it("configures no apps when only infrastructure was chosen", () => {
@@ -111,6 +111,70 @@ describe("Pulumi values", () => {
     expect(values).toEqual([
       { key: "serviceUrl", envNames: ["SERVICE_URL"], value: "https://user@example.com", secret: true },
     ])
+  })
+})
+
+describe("Pulumi safety", () => {
+  it("encrypts URLs that can carry a token and values that only match a public one", () => {
+    const values = toPulumiValues({
+      OTLP_ENDPOINT: "https://collector.example.com/v1/traces?auth=fake",
+      HEARTBEAT_URL: "https://example.com/beat/fake-heartbeat-token-value",
+      API_URL: "https://example.com/api/v1",
+      NEXT_PUBLIC_NAME: "fake-shared",
+      INTERNAL_THING: "fake-shared",
+      NEXT_PUBLIC_DATABASE_URL: "fake-public",
+      DATABASE_URL: "fake-private",
+    })
+    const secrecy = Object.fromEntries(values.map((value) => [value.key, value.secret]))
+
+    expect(secrecy).toEqual({
+      apiUrl: false,
+      databaseUrl: true,
+      heartbeatUrl: true,
+      internalThing: true,
+      name: false,
+      otlpEndpoint: true,
+      publicDatabaseUrl: false,
+    })
+  })
+
+  it("keeps a retained encrypted key secret in the helper", async () => {
+    await configurePulumiProject(
+      project(),
+      toPulumiValues({ NEXT_PUBLIC_CLERK_SECRET_KEY: "fake-clerk" }),
+      { stacks: ["dev"], overwrite: false, run: runner() },
+    )
+
+    expect(read("infra/src/bootstrap-config.ts"))
+      .toContain("[\"NEXT_PUBLIC_CLERK_SECRET_KEY\", \"clerkSecretKey\", true]")
+  })
+
+  it("touches no app when only Pulumi projects are named", () => {
+    write("app/layout.tsx", "")
+
+    expect(resolveAppPlan(root, { pulumiProjects: ["infra"] }))
+      .toEqual({ apps: [], nextRoots: [], expoApps: [] })
+  })
+
+  it("rejects projects outside the target and unknown stacks before doing anything", async () => {
+    project()
+    write("inner/package.json", "{}")
+    expect(() => resolvePulumiProjects(join(root, "inner"), ["../infra"])).toThrow("inside")
+
+    await expect(runBootstrap({
+      targetDir: root,
+      services: { neon: { enabled: true, databaseName: "demo", connectionString: "postgres://user@localhost/demo" } },
+      options: {
+        dryRun: false,
+        skipValidation: true,
+        walkthrough: false,
+        injectTestHarness: false,
+        upgradeNext: false,
+        allowUnsupportedNext: false,
+        pulumiProjects: ["infra"],
+        pulumiStacks: ["qa"],
+      },
+    })).rejects.toThrow("no stack file for qa")
   })
 })
 

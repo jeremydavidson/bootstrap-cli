@@ -24,7 +24,7 @@ import {
   describeNextApp,
   enforceNextVersionPolicy,
 } from "./next-app.js"
-import { configurePulumiProject } from "./pulumi/configure.js"
+import { assertPulumiStacks, configurePulumiProject } from "./pulumi/configure.js"
 import { describePulumiProject } from "./pulumi/discover.js"
 import { toPulumiValues } from "./pulumi/values.js"
 import { stageServices } from "./stage.js"
@@ -115,6 +115,10 @@ export async function runBootstrap(
     : plan.nextRoots
   const expoApps = plan.expoApps
   const pulumiProjects = resolvePulumiProjects(targetDir, config.options.pulumiProjects)
+  const pulumiStacks = config.options.pulumiStacks ?? ["dev"]
+  for (const project of pulumiProjects) {
+    assertPulumiStacks(project, pulumiStacks)
+  }
   const allRoots = [...injectionRoots, ...expoApps.map((app) => app.rootDir)]
 
   logger.step(1, 5, `Target directory: ${targetDir}`)
@@ -299,10 +303,9 @@ export async function runBootstrap(
   }
 
   if (pulumiProjects.length > 0) {
-    const stacks = config.options.pulumiStacks ?? ["dev"]
     if (dryRun) {
       for (const project of pulumiProjects) {
-        logger.info(`[dry-run] Would set config on stack(s) ${stacks.join(", ")} of ${project.name}`)
+        logger.info(`[dry-run] Would set config on stack(s) ${pulumiStacks.join(", ")} of ${project.name}`)
       }
     } else {
       const ready = enabled.flatMap((id) => {
@@ -324,7 +327,7 @@ export async function runBootstrap(
       for (const project of pulumiProjects) {
         try {
           await configurePulumiProject(project, values, {
-            stacks,
+            stacks: pulumiStacks,
             overwrite: Boolean(config.options.pulumiOverwrite),
           })
           for (const service of configured) {

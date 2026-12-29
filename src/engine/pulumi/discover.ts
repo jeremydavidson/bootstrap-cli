@@ -83,3 +83,15 @@ export function readStackConfigKeys(project: PulumiProject, stack: string): Set<
   const keys = readFileSync(file, "utf8").matchAll(/^ {2}([\w.-]+(?::[\w.-]+)?):(?:\s|$)/gm)
   return new Set([...keys].map((match) => match[1] ?? ""))
 }
+
+/**
+ * Config keys a stack file holds encrypted.
+ */
+export function readStackSecretKeys(project: PulumiProject, stack: string): Set<string> {
+  const file = join(project.rootDir, `Pulumi.${stack}.yaml`)
+  if (!existsSync(file)) {
+    return new Set()
+  }
+  const keys = readFileSync(file, "utf8").matchAll(/^ {2}([\w.-]+(?::[\w.-]+)?):[ \t]*\r?\n {4}secure:/gm)
+  return new Set([...keys].map((match) => match[1] ?? ""))
+}

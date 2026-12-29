@@ -303,9 +303,13 @@ async function promptPulumiStacks(
   }
   let stacks = flags.pulumiStacks
   if (!stacks) {
-    const names = [...new Set(projects.flatMap((project) => project.stacks))]
+    const names = (projects[0]?.stacks ?? []).filter((name) =>
+      projects.every((project) => project.stacks.includes(name)))
     if (names.length === 0) {
-      p.log.warn("No Pulumi stack files found. Run `pulumi stack init` first.")
+      p.log.warn(
+        "The selected Pulumi projects share no stack file. Configure them one at a time, "
+        + "or run `pulumi stack init` first.",
+      )
       return { pulumiStacks: [] }
     }
     stacks = answered(await p.multiselect({

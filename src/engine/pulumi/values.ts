@@ -16,6 +16,40 @@ const PLAIN_SUFFIX = /_(REGION|DOMAIN|HOST|SLUG|FROM_EMAIL|FROM_NAME|BUCKET_NAME
 
 const ALWAYS_SECRET = /DATABASE|CONNECTION|SECRET|PASSWORD|HEADERS/
 
+const PUBLIC_ALIASES: Record<string, string> = {
+  SENTRY_DSN: "NEXT_PUBLIC_SENTRY_DSN",
+  POSTHOG_API_KEY: "NEXT_PUBLIC_POSTHOG_KEY",
+  POSTHOG_HOST: "NEXT_PUBLIC_POSTHOG_HOST",
+}
+
+/**
+ * Rejects URLs that can carry a credential: userinfo, a query, a fragment, or a
+ * long path segment such as a heartbeat or webhook token.
+ */
+function mayCarryToken(value: string): boolean {
+  if (!value.includes("://")) {
+    return false
+  }
+  try {
+    const url = new URL(value)
+    return Boolean(url.username || url.password || url.search || url.hash)
+      || url.pathname.split("/").some((segment) => segment.length > 15)
+  } catch {
+    return true
+  }
+}
+
+function isPlain(name: string, value: string, env: Record<string, string>): boolean {
+  if (PUBLIC_PREFIX.test(name)) {
+    return true
+  }
+  const alias = PUBLIC_ALIASES[name]
+  if (alias && env[alias] === value) {
+    return true
+  }
+  return PLAIN_SUFFIX.test(name) && !ALWAYS_SECRET.test(name) && !mayCarryToken(value)
+}
+
 /**
  * Turns an env name into the camelCase key used in stack config.
  */
@@ -34,25 +68,22 @@ export function toConfigKey(envName: string): string {
  * @param env - Env values the adapters would write.
  */
 export function toPulumiValues(env: Record<string, string>): PulumiValue[] {
-  const publicValues = new Set(
-    Object.entries(env).filter(([name]) => PUBLIC_PREFIX.test(name)).map(([, value]) => value),
-  )
   const values = new Map<string, PulumiValue>()
   for (const [name, value] of Object.entries(env)) {
     if (!value || SKIPPED.test(name)) {
       continue
     }
-    const key = toConfigKey(name)
-    const plain = PUBLIC_PREFIX.test(name)
-      || publicValues.has(value)
-      || (PLAIN_SUFFIX.test(name) && !ALWAYS_SECRET.test(name) && !/\/\/[^/]*@/.test(value))
+    const bare = name.replace(PUBLIC_PREFIX, "")
+    const clashes = bare !== name && env[bare] !== undefined && env[bare] !== value
+    const key = toConfigKey(clashes ? `PUBLIC_${bare}` : name)
+    const secret = !isPlain(name, value, env)
     const existing = values.get(key)
     if (existing) {
       existing.envNames.push(name)
-      existing.secret = existing.secret && !plain
+      existing.secret = existing.secret || secret
       continue
     }
-    values.set(key, { key, envNames: [name], value, secret: !plain })
+    values.set(key, { key, envNames: [name], value, secret })
   }
   return [...values.values()].sort((a, b) => a.key.localeCompare(b.key))
 }

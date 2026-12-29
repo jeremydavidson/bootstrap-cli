@@ -52,14 +52,16 @@ export function detectApps(scanRoot: string): DetectedApps {
  */
 export function resolveAppPlan(
   scanRoot: string,
-  options: Pick<BootstrapConfig["options"], "nextApps" | "expoApps">,
+  options: Pick<BootstrapConfig["options"], "nextApps" | "expoApps" | "pulumiProjects">,
 ): AppPlan {
   const root = resolve(scanRoot)
   const detected = detectApps(root)
   const nextPaths = options.nextApps ?? []
   const expoPaths = options.expoApps ?? []
 
-  if (options.nextApps?.length === 0 && options.expoApps?.length === 0) {
+  const infraOnly = Boolean(options.pulumiProjects?.length) && !options.nextApps?.length
+    && !options.expoApps?.length
+  if (infraOnly || (options.nextApps?.length === 0 && options.expoApps?.length === 0)) {
     return { apps: [], nextRoots: [], expoApps: [] }
   }
 
@@ -117,7 +119,11 @@ export function resolveAppPlan(
 export function resolvePulumiProjects(scanRoot: string, paths: string[] = []): PulumiProject[] {
   const root = resolve(scanRoot)
   return paths.map((value) => {
-    const project = inspectPulumiProject(resolve(root, value), root)
+    const wanted = resolve(root, value)
+    if (!isExistingInside(root, wanted)) {
+      throw new Error(`Pulumi project ${value} must be a directory inside ${root}`)
+    }
+    const project = inspectPulumiProject(wanted, root)
     if (!project) {
       throw new Error(`No Pulumi.yaml in ${value}`)
     }
