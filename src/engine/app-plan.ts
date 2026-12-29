@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs"
-import { relative, resolve, sep } from "node:path"
+import { join, relative, resolve, sep } from "node:path"
 
 import type { BootstrapConfig } from "../config/schema.js"
 import { discoverExpoApps, type ExpoAppProject, inspectExpoApp } from "./expo/discover.js"
@@ -9,6 +9,7 @@ import {
   resolveNextInjectionPlan,
   shouldScanTree,
 } from "./next-app.js"
+import { discoverPulumiProjects, inspectPulumiProject, type PulumiProject } from "./pulumi/discover.js"
 
 /**
  * Apps a run writes into.
@@ -25,17 +26,22 @@ export interface AppPlan {
 export interface DetectedApps {
   next: NextAppProject[]
   expo: ExpoAppProject[]
+  pulumi: PulumiProject[]
 }
 
 /**
- * Finds every Next.js, Expo, and React Native app under a project or workspace root.
+ * Finds every Next.js, Expo, React Native, and Pulumi project under a project or workspace root.
  */
 export function detectApps(scanRoot: string): DetectedApps {
   const root = resolve(scanRoot)
-  if (!existsSync(root) || !shouldScanTree(root)) {
-    return { next: [], expo: [] }
+  if (!existsSync(root) || !(shouldScanTree(root) || existsSync(join(root, "Pulumi.yaml")))) {
+    return { next: [], expo: [], pulumi: [] }
   }
-  return { next: discoverNextApps(root), expo: discoverExpoApps(root) }
+  return {
+    next: discoverNextApps(root),
+    expo: discoverExpoApps(root),
+    pulumi: discoverPulumiProjects(root),
+  }
 }
 
 /**
@@ -52,6 +58,10 @@ export function resolveAppPlan(
   const detected = detectApps(root)
   const nextPaths = options.nextApps ?? []
   const expoPaths = options.expoApps ?? []
+
+  if (options.nextApps?.length === 0 && options.expoApps?.length === 0) {
+    return { apps: [], nextRoots: [], expoApps: [] }
+  }
 
   if (nextPaths.length === 0 && expoPaths.length === 0) {
     if (detected.expo.length === 0) {
@@ -96,6 +106,20 @@ export function resolveAppPlan(
   }
   const plan = resolveNextInjectionPlan(root, nextPaths)
   return { apps: plan.apps, nextRoots: plan.roots, expoApps }
+}
+
+/**
+ * Resolves configured Pulumi project paths.
+ */
+export function resolvePulumiProjects(scanRoot: string, paths: string[] = []): PulumiProject[] {
+  const root = resolve(scanRoot)
+  return paths.map((value) => {
+    const project = inspectPulumiProject(resolve(root, value), root)
+    if (!project) {
+      throw new Error(`No Pulumi.yaml in ${value}`)
+    }
+    return project
+  })
 }
 
 function isExistingInside(root: string, path: string): boolean {

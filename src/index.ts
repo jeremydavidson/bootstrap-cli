@@ -14,7 +14,7 @@ import {
   type ServiceId,
   type ServicesConfig,
 } from "./config/schema.js"
-import { detectApps,type DetectedApps } from "./engine/app-plan.js"
+import { detectApps, type DetectedApps, resolvePulumiProjects } from "./engine/app-plan.js"
 import { describeExpoApp } from "./engine/expo/discover.js"
 import { detectPackageManager } from "./engine/installer.js"
 import {
@@ -27,6 +27,7 @@ import {
   runNextUpgrade,
   unsupportedNextMessage,
 } from "./engine/next-app.js"
+import { describePulumiProject, type PulumiProject } from "./engine/pulumi/discover.js"
 import {
   type BootstrapConfigSaveMode,
   runBootstrap,
@@ -48,6 +49,9 @@ interface CliOptions {
   injectTestHarness?: boolean
   nextApp?: string[]
   expoApp?: string[]
+  pulumiProject?: string[]
+  pulumiStack?: string[]
+  pulumiOverwrite?: boolean
   upgradeNext?: boolean
   allowUnsupportedNext?: boolean
   infra?: boolean
@@ -98,6 +102,9 @@ async function promptInteractiveConfig(
   const selection = await promptAppSelection(targetDir, {
     nextApps: cliNextApps(options),
     expoApps: cliExpoApps(options),
+    pulumiProjects: cliList(options.pulumiProject),
+    pulumiStacks: cliList(options.pulumiStack),
+    pulumiOverwrite: options.pulumiOverwrite,
     upgradeNext: Boolean(options.upgradeNext),
     allowUnsupportedNext: Boolean(options.allowUnsupportedNext),
   })
@@ -192,6 +199,9 @@ async function promptInteractiveConfig(
       packageManager: undefined,
       nextApps: selection.nextApps,
       expoApps: selection.expoApps,
+      pulumiProjects: selection.pulumiProjects,
+      pulumiStacks: selection.pulumiStacks,
+      pulumiOverwrite: selection.pulumiOverwrite,
       upgradeNext: false,
       allowUnsupportedNext: selection.allowUnsupportedNext,
     },
@@ -223,6 +233,9 @@ async function confirmPrompt(
 interface AppFlagInput {
   nextApps?: string[]
   expoApps?: string[]
+  pulumiProjects?: string[]
+  pulumiStacks?: string[]
+  pulumiOverwrite?: boolean
   upgradeNext: boolean
   allowUnsupportedNext: boolean
 }
@@ -233,7 +246,19 @@ interface AppFlagInput {
 interface AppSelection {
   nextApps?: string[]
   expoApps?: string[]
+  pulumiProjects?: string[]
+  pulumiStacks?: string[]
+  pulumiOverwrite?: boolean
   allowUnsupportedNext: boolean
+}
+
+/**
+ * Returns a repeatable flag's values, or undefined when it was not passed.
+ *
+ * @param values - Values Commander collected.
+ */
+function cliList(values: string[] | undefined): string[] | undefined {
+  return values?.length ? values : undefined
 }
 
 /**
@@ -242,7 +267,7 @@ interface AppSelection {
  * @param options - Parsed CLI options.
  */
 function cliNextApps(options: CliOptions): string[] | undefined {
-  return options.nextApp?.length ? options.nextApp : undefined
+  return cliList(options.nextApp)
 }
 
 /**
@@ -251,7 +276,7 @@ function cliNextApps(options: CliOptions): string[] | undefined {
  * @param options - Parsed CLI options.
  */
 function cliExpoApps(options: CliOptions): string[] | undefined {
-  return options.expoApp?.length ? options.expoApp : undefined
+  return cliList(options.expoApp)
 }
 
 /**
@@ -266,28 +291,66 @@ function answered<T>(result: T | symbol): T {
 }
 
 /**
- * Detects Next.js and Expo apps and asks which to configure. When none are found,
+ * Asks which stacks of each chosen Pulumi project to configure and whether
+ * existing values may be replaced.
+ */
+async function promptPulumiStacks(
+  projects: PulumiProject[],
+  flags: AppFlagInput,
+): Promise<Pick<AppSelection, "pulumiStacks" | "pulumiOverwrite">> {
+  if (projects.length === 0) {
+    return {}
+  }
+  let stacks = flags.pulumiStacks
+  if (!stacks) {
+    const names = [...new Set(projects.flatMap((project) => project.stacks))]
+    if (names.length === 0) {
+      p.log.warn("No Pulumi stack files found. Run `pulumi stack init` first.")
+      return { pulumiStacks: [] }
+    }
+    stacks = answered(await p.multiselect({
+      message: "Select Pulumi stacks to configure (provisioned values are usually development keys)",
+      options: names.map((name) => ({ value: name, label: name })),
+      initialValues: names.filter((name) => name === "dev"),
+      required: true,
+    }))
+  }
+  const pulumiOverwrite = flags.pulumiOverwrite
+    ?? await confirmPrompt("Replace Pulumi config values that are already set?", false)
+  return { pulumiStacks: stacks, pulumiOverwrite }
+}
+
+/**
+ * Detects Next.js apps, Expo apps, and Pulumi projects and asks which to configure. When none are found,
  * asks which folder to bootstrap anyway.
  */
 async function promptAppSelection(
   targetDir: string,
   flags: AppFlagInput,
 ): Promise<AppSelection> {
-  if (flags.nextApps || flags.expoApps) {
+  if (flags.nextApps || flags.expoApps || flags.pulumiProjects) {
     const wanted = new Set((flags.nextApps ?? []).map((value) => resolve(targetDir, value)))
-    return applyNextVersionPolicy(
+    const selection = await applyNextVersionPolicy(
       targetDir,
       detectApps(targetDir).next.filter((app) => wanted.has(app.rootDir)),
       flags,
       flags.nextApps,
       flags.expoApps,
     )
+    return {
+      ...selection,
+      pulumiProjects: flags.pulumiProjects,
+      ...await promptPulumiStacks(
+        resolvePulumiProjects(targetDir, flags.pulumiProjects),
+        flags,
+      ),
+    }
   }
 
   let detected = detectApps(targetDir)
   let prefix = "."
-  if (detected.next.length === 0 && detected.expo.length === 0) {
-    p.log.warn("No Next.js, Expo, or React Native app found.")
+  if (isEmpty(detected)) {
+    p.log.warn("No Next.js, Expo, React Native, or Pulumi project found.")
     const folder = answered(await p.text({
       message: "Folder to bootstrap anyway (relative to the target directory)",
       initialValue: ".",
@@ -296,7 +359,7 @@ async function promptAppSelection(
     }))
     prefix = presetRelative(targetDir, folder)
     detected = detectApps(resolve(targetDir, prefix))
-    if (detected.next.length === 0 && detected.expo.length === 0) {
+    if (isEmpty(detected)) {
       const framework = answered(await p.select({
         message: `Set ${prefix} up as`,
         options: [
@@ -315,17 +378,31 @@ async function promptAppSelection(
   const place = (rootDir: string): string => presetRelative(targetDir, rootDir)
   const nextPaths = chosen.next.map((app) => place(app.rootDir))
   const expoPaths = chosen.expo.map((app) => place(app.rootDir))
-  return applyNextVersionPolicy(
+  const pulumiPaths = chosen.pulumi.map((project) => place(project.rootDir))
+  const onlyInfra = nextPaths.length === 0 && expoPaths.length === 0
+  const selection = await applyNextVersionPolicy(
     targetDir,
     chosen.next,
     flags,
-    nextPaths.length > 0 ? nextPaths : undefined,
-    expoPaths.length > 0 ? expoPaths : undefined,
+    onlyInfra ? [] : nextPaths.length > 0 ? nextPaths : undefined,
+    onlyInfra ? [] : expoPaths.length > 0 ? expoPaths : undefined,
   )
+  return {
+    ...selection,
+    ...(pulumiPaths.length > 0 ? { pulumiProjects: pulumiPaths } : {}),
+    ...await promptPulumiStacks(chosen.pulumi, flags),
+  }
 }
 
 /**
- * Confirms a single detected app or shows one multiselect across both frameworks.
+ * Whether detection found nothing to configure.
+ */
+function isEmpty(detected: DetectedApps): boolean {
+  return detected.next.length + detected.expo.length + detected.pulumi.length === 0
+}
+
+/**
+ * Confirms a single detected target or shows one multiselect across all of them.
  */
 async function selectDetectedApps(detected: DetectedApps): Promise<DetectedApps> {
   for (const app of detected.next) {
@@ -340,6 +417,10 @@ async function selectDetectedApps(detected: DetectedApps): Promise<DetectedApps>
       value: `expo:${app.relativeRoot}`,
       label: `Expo     ${describeExpoApp(app)}`,
     })),
+    ...detected.pulumi.map((project) => ({
+      value: `pulumi:${project.relativeRoot}`,
+      label: `Pulumi   ${describePulumiProject(project)}`,
+    })),
   ]
   const [only] = choices
   if (choices.length === 1 && only) {
@@ -350,7 +431,7 @@ async function selectDetectedApps(detected: DetectedApps): Promise<DetectedApps>
     return detected
   }
   const picked = new Set(answered(await p.multiselect({
-    message: "Select apps to configure",
+    message: "Select apps and infrastructure to configure",
     options: choices,
     initialValues: choices.map((choice) => choice.value),
     required: true,
@@ -358,6 +439,7 @@ async function selectDetectedApps(detected: DetectedApps): Promise<DetectedApps>
   return {
     next: detected.next.filter((app) => picked.has(`next:${app.relativeRoot}`)),
     expo: detected.expo.filter((app) => picked.has(`expo:${app.relativeRoot}`)),
+    pulumi: detected.pulumi.filter((project) => picked.has(`pulumi:${project.relativeRoot}`)),
   }
 }
 
@@ -563,6 +645,9 @@ function loadConfigFromFile(
       injectTestHarness: options.injectTestHarness ?? parsed.options.injectTestHarness,
       nextApps: cliNextApps(options) ?? parsed.options.nextApps,
       expoApps: cliExpoApps(options) ?? parsed.options.expoApps,
+      pulumiProjects: cliList(options.pulumiProject) ?? parsed.options.pulumiProjects,
+      pulumiStacks: cliList(options.pulumiStack) ?? parsed.options.pulumiStacks,
+      pulumiOverwrite: options.pulumiOverwrite ?? parsed.options.pulumiOverwrite,
       upgradeNext: options.upgradeNext ?? parsed.options.upgradeNext,
       allowUnsupportedNext: options.allowUnsupportedNext ?? parsed.options.allowUnsupportedNext,
     },
@@ -673,6 +758,25 @@ export async function main(argv = process.argv): Promise<void> {
       },
       [] as string[],
     )
+    .option(
+      "--pulumi-project <path>",
+      "Pulumi project directory relative to --dir. Repeat once per project.",
+      (value: string, previous: string[]) => {
+        previous.push(value)
+        return previous
+      },
+      [] as string[],
+    )
+    .option(
+      "--pulumi-stack <name>",
+      "Pulumi stack to configure (default dev). Repeat once per stack.",
+      (value: string, previous: string[]) => {
+        previous.push(value)
+        return previous
+      },
+      [] as string[],
+    )
+    .option("--pulumi-overwrite", "Replace Pulumi config values that are already set")
     .option(
       "--upgrade-next",
       "When Next.js is older than 15, run @next/codemod upgrade latest before injecting",

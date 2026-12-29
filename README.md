@@ -106,6 +106,9 @@ bootstrap-cli --config ./bootstrap.config.json --non-interactive
 | `--inject-test-harness` | Inject self-contained `/platform-lab` proof pages (fetch only, no extra npm deps) |
 | `--next-app <path>` | Next.js app relative to `--dir`. Repeat once per app in a monorepo |
 | `--expo-app <path>` | Expo or React Native app relative to `--dir`. Repeat once per app |
+| `--pulumi-project <path>` | Pulumi project relative to `--dir`. Repeatable |
+| `--pulumi-stack <name>` | Stack to configure (default `dev`). Repeatable |
+| `--pulumi-overwrite` | Replace stack config values that are already set |
 | `--upgrade-next` | Run `@next/codemod upgrade latest` when Next.js is older than 15 |
 | `--allow-unsupported-next` | Continue when Next.js is outside 15.x-16.x |
 
@@ -182,6 +185,37 @@ Every service is supported. What lands in the app depends on where the SDK can r
   The harness is a `platform-lab` screen.
 
 Sentry Expo projects use `"platform": "react-native"`.
+
+## Pulumi infrastructure
+
+Pulumi projects are detected next to the apps and listed in the same prompt. For each
+selected project and stack, the CLI writes provisioned values into stack config with
+`pulumi config set`, using keys such as `<project>:clerkSecretKey`.
+
+```bash
+bootstrap-cli --dir /path/to/repo --expo-app . --pulumi-project infra --pulumi-stack dev
+```
+
+- **Secrets** are encrypted by the stack's own secrets provider and passed to the CLI
+  on stdin. A value is stored in plain text only when it is browser-safe or clearly
+  not sensitive (region, domain, endpoint). Master tokens and AWS credentials are not
+  written.
+- **Stacks** default to `dev`. Provisioned values are usually development keys, so
+  choose production stacks deliberately.
+- **Existing keys** are kept unless you pass `--pulumi-overwrite`.
+- **Program access.** For Node.js projects the CLI writes `bootstrap-config.ts` with
+  `bootstrapEnvironment()` and `bootstrapPublicEnvironment()`. It does not edit your
+  resources, so spread those into the function, container, or web build environment.
+
+Apps selected in the same run still get their `.env` and `.env.local` updates. A run that
+selects only Pulumi projects writes no env files.
+
+The Pulumi CLI must be installed and able to reach the stack's backend, with whatever
+`AWS_PROFILE`, `PULUMI_BACKEND_URL`, or passphrase it normally needs. Run
+`pulumi preview` afterwards. The CLI never runs `pulumi up`.
+
+In config files, use `options.pulumiProjects`, `options.pulumiStacks`, and
+`options.pulumiOverwrite`.
 
 ## Example config
 

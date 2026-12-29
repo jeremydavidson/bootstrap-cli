@@ -15,7 +15,7 @@ import {
 } from "../config/schema.js"
 import { logger } from "../ui/logger.js"
 import { renderWalkthrough } from "../ui/walkthrough.js"
-import { resolveAppPlan } from "./app-plan.js"
+import { detectApps, resolveAppPlan, resolvePulumiProjects } from "./app-plan.js"
 import { describeExpoApp } from "./expo/discover.js"
 import { injectExpoApp } from "./expo/inject.js"
 import { scaffoldInfrastructure } from "./infra-scaffold.js"
@@ -24,6 +24,10 @@ import {
   describeNextApp,
   enforceNextVersionPolicy,
 } from "./next-app.js"
+import { configurePulumiProject } from "./pulumi/configure.js"
+import { describePulumiProject } from "./pulumi/discover.js"
+import { toPulumiValues } from "./pulumi/values.js"
+import { stageServices } from "./stage.js"
 import { injectStartupChecks } from "./startup-checks.js"
 import { injectTestHarness } from "./test-harness.js"
 
@@ -110,12 +114,23 @@ export async function runBootstrap(
     ? nextApps.map((app) => app.rootDir)
     : plan.nextRoots
   const expoApps = plan.expoApps
+  const pulumiProjects = resolvePulumiProjects(targetDir, config.options.pulumiProjects)
   const allRoots = [...injectionRoots, ...expoApps.map((app) => app.rootDir)]
 
   logger.step(1, 5, `Target directory: ${targetDir}`)
   logger.step(1, 5, `Services: ${enabled.join(", ")}`)
   for (const app of expoApps) {
     logger.info(describeExpoApp(app))
+  }
+  for (const project of pulumiProjects) {
+    logger.info(describePulumiProject(project))
+  }
+  if (!config.options.pulumiProjects) {
+    for (const project of detectApps(targetDir).pulumi) {
+      logger.info(
+        `Found Pulumi project ${project.name}; pass --pulumi-project ${project.relativeRoot} to set its stack config`,
+      )
+    }
   }
   if (nextApps.length === 0) {
     if (injectionRoots.length > 0) {
@@ -283,6 +298,47 @@ export async function runBootstrap(
     }
   }
 
+  if (pulumiProjects.length > 0) {
+    const stacks = config.options.pulumiStacks ?? ["dev"]
+    if (dryRun) {
+      for (const project of pulumiProjects) {
+        logger.info(`[dry-run] Would set config on stack(s) ${stacks.join(", ")} of ${project.name}`)
+      }
+    } else {
+      const ready = enabled.flatMap((id) => {
+        const serviceConfig = config.services[id]
+        const secrets = secretsByService[id]
+        return serviceConfig && secrets
+          ? [{ id, adapter: getAdapter(id), config: serviceConfig, secrets }]
+          : []
+      })
+      const staged = await stageServices(ready)
+      for (const service of ready) {
+        const failure = staged.failures[service.id]
+        if (failure) {
+          recordFailure(service.id, service.adapter.name, "inject", failure)
+        }
+      }
+      const configured = ready.filter((service) => !staged.failures[service.id])
+      const values = toPulumiValues(staged.env)
+      for (const project of pulumiProjects) {
+        try {
+          await configurePulumiProject(project, values, {
+            stacks,
+            overwrite: Boolean(config.options.pulumiOverwrite),
+          })
+          for (const service of configured) {
+            recordSuccess(service.id, "inject", `Configured ${project.name}`)
+          }
+        } catch (error) {
+          for (const service of configured) {
+            recordFailure(service.id, service.adapter.name, "inject", errorMessage(error))
+          }
+        }
+      }
+    }
+  }
+
   if (dryRun) {
     const labels = allRoots.map((root) => injectionLabel(targetDir, root)).join(", ")
     logger.info(`[dry-run] Would inject startup connectivity checks into ${labels}`)
@@ -377,7 +433,9 @@ export async function runBootstrap(
     )
   }
 
-  if (config.infra?.enabled) {
+  if (config.infra?.enabled && config.infra.iac === "pulumi" && pulumiProjects.length > 0) {
+    logger.info("Using the existing Pulumi project instead of scaffolding infra/")
+  } else if (config.infra?.enabled) {
     if (dryRun) {
       logger.info(`[dry-run] Would scaffold ${config.infra.iac} infrastructure in infra/`)
     } else {
