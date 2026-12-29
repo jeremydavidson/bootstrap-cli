@@ -604,7 +604,7 @@ export const BootstrapConfigSchema = z.object({
     nextApps: z.array(z.string().min(1)).optional(),
     expoApps: z.array(z.string().min(1)).optional(),
     pulumiProjects: z.array(z.string().min(1)).optional(),
-    pulumiStacks: z.array(z.string().min(1)).optional(),
+    pulumiStacks: z.array(z.string().min(1)).min(1).optional(),
     pulumiOverwrite: z.boolean().optional(),
     upgradeNext: z.boolean().default(false),
     allowUnsupportedNext: z.boolean().default(false),

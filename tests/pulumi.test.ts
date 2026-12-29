@@ -223,6 +223,20 @@ describe("Pulumi configuration", () => {
     expect(run).not.toHaveBeenCalled()
   })
 
+  it("finishes the other stacks and writes the helper when one stack fails", async () => {
+    const run = vi.fn<PulumiRunner>(async (args) => {
+      if (args.includes("dev")) {
+        throw new Error("backend refused")
+      }
+    })
+
+    await expect(configurePulumiProject(project(), values, { stacks: ["dev", "prod"], overwrite: true, run }))
+      .rejects.toThrow("stack dev: backend refused")
+
+    expect(run.mock.calls.filter(([args]) => args.includes("prod"))).toHaveLength(2)
+    expect(read("infra/src/bootstrap-config.ts")).toContain("CLERK_SECRET_KEY")
+  })
+
   it("surfaces CLI failures and a missing CLI", async () => {
     fakePulumi("echo 'no access to backend' >&2; exit 1")
     await expect(runPulumi(["config"], root, "fake")).rejects.toThrow("no access to backend")

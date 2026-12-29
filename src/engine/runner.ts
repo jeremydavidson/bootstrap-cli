@@ -324,19 +324,22 @@ export async function runBootstrap(
       }
       const configured = ready.filter((service) => !staged.failures[service.id])
       const values = toPulumiValues(staged.env)
+      const errors: string[] = []
       for (const project of pulumiProjects) {
         try {
           await configurePulumiProject(project, values, {
             stacks: pulumiStacks,
             overwrite: Boolean(config.options.pulumiOverwrite),
           })
-          for (const service of configured) {
-            recordSuccess(service.id, "inject", `Configured ${project.name}`)
-          }
         } catch (error) {
-          for (const service of configured) {
-            recordFailure(service.id, service.adapter.name, "inject", errorMessage(error))
-          }
+          errors.push(`${project.relativeRoot}: ${errorMessage(error)}`)
+        }
+      }
+      for (const service of configured) {
+        if (errors.length > 0) {
+          recordFailure(service.id, service.adapter.name, "inject", errors.join("; "))
+        } else {
+          recordSuccess(service.id, "inject", `Configured ${pulumiProjects.map((item) => item.name).join(", ")}`)
         }
       }
     }

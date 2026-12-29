@@ -76,45 +76,55 @@ export async function configurePulumiProject(
   assertPulumiStacks(project, options.stacks)
 
   const run = options.run ?? runPulumi
+  const failed: string[] = []
   for (const stack of options.stacks) {
-    const present = readStackConfigKeys(project, stack)
-    const kept: string[] = []
-    let written = 0
-    for (const value of values) {
-      const key = `${project.name}:${value.key}`
-      if (!options.overwrite && (present.has(key) || present.has(value.key))) {
-        kept.push(value.key)
-        continue
-      }
-      await run(
-        [
-          "config",
-          "set",
-          key,
-          value.secret ? "--secret" : "--plaintext",
-          "--stack",
-          stack,
-          "--non-interactive",
-        ],
-        project.rootDir,
-        value.value,
-      )
-      written += 1
-    }
-    logger.success(`Set ${written} config value(s) on stack ${stack} of ${project.name}`)
-    if (kept.length > 0) {
-      logger.info(`Kept existing ${stack} config: ${kept.join(", ")} (use --pulumi-overwrite to replace)`)
+    try {
+      await configureStack(project, stack, values, options.overwrite, run)
+    } catch (error) {
+      failed.push(`stack ${stack}: ${error instanceof Error ? error.message : String(error)}`)
     }
   }
 
   if (project.runtime !== "nodejs") {
     logger.info(`${project.name} uses the ${project.runtime} runtime; read the new config keys in your program`)
-    return
+  } else {
+    const encrypted = new Set(project.stacks.flatMap((stack) => [...readStackSecretKeys(project, stack)]))
+    const helper = writeProgramHelper(project.rootDir, values.map((value) => ({
+      ...value,
+      secret: value.secret || encrypted.has(`${project.name}:${value.key}`) || encrypted.has(value.key),
+    })))
+    logger.info(`Spread bootstrapEnvironment() from ${helper} into your function or container environment`)
   }
-  const encrypted = new Set(project.stacks.flatMap((stack) => [...readStackSecretKeys(project, stack)]))
-  const helper = writeProgramHelper(project.rootDir, values.map((value) => ({
-    ...value,
-    secret: value.secret || encrypted.has(`${project.name}:${value.key}`) || encrypted.has(value.key),
-  })))
-  logger.info(`Spread bootstrapEnvironment() from ${helper} into your function or container environment`)
+  if (failed.length > 0) {
+    throw new Error(failed.join("; "))
+  }
+}
+
+async function configureStack(
+  project: PulumiProject,
+  stack: string,
+  values: PulumiValue[],
+  overwrite: boolean,
+  run: PulumiRunner,
+): Promise<void> {
+  const present = readStackConfigKeys(project, stack)
+  const kept: string[] = []
+  let written = 0
+  for (const value of values) {
+    const key = `${project.name}:${value.key}`
+    if (!overwrite && (present.has(key) || present.has(value.key))) {
+      kept.push(value.key)
+      continue
+    }
+    await run(
+      ["config", "set", key, value.secret ? "--secret" : "--plaintext", "--stack", stack, "--non-interactive"],
+      project.rootDir,
+      value.value,
+    )
+    written += 1
+  }
+  logger.success(`Set ${written} config value(s) on stack ${stack} of ${project.name}`)
+  if (kept.length > 0) {
+    logger.info(`Kept existing ${stack} config: ${kept.join(", ")} (use --pulumi-overwrite to replace)`)
+  }
 }
