@@ -11,6 +11,7 @@ import {
   inspectPulumiProject,
   type PulumiProject,
   readStackConfigKeys,
+  readStackSecretKeys,
 } from "../src/engine/pulumi/discover.js"
 import { toConfigKey, toPulumiValues } from "../src/engine/pulumi/values.js"
 import { runBootstrap } from "../src/engine/runner.js"
@@ -69,6 +70,21 @@ describe("Pulumi detection", () => {
       .toEqual(new Set(["demo:clerkSecretKey", "aws:region"]))
     expect(resolvePulumiProjects(root, ["infra"])).toHaveLength(1)
     expect(() => resolvePulumiProjects(root, ["missing"])).toThrow("Pulumi project missing")
+  })
+
+  it("reads quoted keys and inline secrets", () => {
+    const target = project()
+    write("infra/Pulumi.prod.yaml", "config:\n  \"demo:a\": {secure: fake}\n  demo:b: plain\n")
+
+    expect(readStackConfigKeys(target, "prod")).toEqual(new Set(["demo:a", "demo:b"]))
+    expect(readStackSecretKeys(target, "prod")).toEqual(new Set(["demo:a"]))
+  })
+
+  it("finds nested projects in a tree without JavaScript markers", () => {
+    rmSync(join(root, "package.json"))
+    write("deploy/aws/Pulumi.yaml", "name: py\nruntime: python\n")
+
+    expect(detectApps(root).pulumi.map((found) => found.relativeRoot)).toEqual(["deploy/aws"])
   })
 
   it("configures no apps when only infrastructure was chosen", () => {

@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs"
 import { join, relative, resolve, sep } from "node:path"
 
+import { parse } from "yaml"
+
 import { walkProjectDirectories } from "../workspace.js"
 
 /**
@@ -72,26 +74,34 @@ export function describePulumiProject(project: PulumiProject): string {
   return `${place}: ${project.name} (${project.runtime}; ${stacks})`
 }
 
-/**
- * Config keys already present in a stack file, as written there.
- */
-export function readStackConfigKeys(project: PulumiProject, stack: string): Set<string> {
+function readStackConfig(project: PulumiProject, stack: string): Array<[string, unknown]> {
   const file = join(project.rootDir, `Pulumi.${stack}.yaml`)
   if (!existsSync(file)) {
-    return new Set()
+    return []
   }
-  const keys = readFileSync(file, "utf8").matchAll(/^ {2}([\w.-]+(?::[\w.-]+)?):(?:\s|$)/gm)
-  return new Set([...keys].map((match) => match[1] ?? ""))
+  const parsed = parse(readFileSync(file, "utf8")) as { config?: Record<string, unknown> } | null
+  return Object.entries(parsed?.config ?? {})
 }
 
 /**
- * Config keys a stack file holds encrypted.
+ * Config keys already present in a stack file, as written there.
+ *
+ * @throws When the stack file is not valid YAML.
+ */
+export function readStackConfigKeys(project: PulumiProject, stack: string): Set<string> {
+  return new Set(readStackConfig(project, stack).map(([key]) => key))
+}
+
+/**
+ * Config keys a stack file holds encrypted, including structured values with a
+ * secret anywhere inside.
+ *
+ * @throws When the stack file is not valid YAML.
  */
 export function readStackSecretKeys(project: PulumiProject, stack: string): Set<string> {
-  const file = join(project.rootDir, `Pulumi.${stack}.yaml`)
-  if (!existsSync(file)) {
-    return new Set()
-  }
-  const keys = readFileSync(file, "utf8").matchAll(/^ {2}([\w.-]+(?::[\w.-]+)?):[ \t]*\r?\n {4}secure:/gm)
-  return new Set([...keys].map((match) => match[1] ?? ""))
+  return new Set(
+    readStackConfig(project, stack)
+      .filter(([, value]) => JSON.stringify(value)?.includes("\"secure\":"))
+      .map(([key]) => key),
+  )
 }
