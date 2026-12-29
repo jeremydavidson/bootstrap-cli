@@ -12,6 +12,7 @@ import type { BootstrapConfig } from "../config/schema.js"
 import { logger } from "../ui/logger.js"
 import {
   detectPackageManager,
+  installEnv,
   type PackageManager,
 } from "./installer.js"
 
@@ -509,6 +510,7 @@ export function runProcess(
   return new Promise((resolvePromise, reject) => {
     const child = spawn(command, args, {
       cwd,
+      env: installEnv(),
       stdio: "inherit",
       shell: process.platform === "win32",
     })
@@ -661,9 +663,9 @@ function hasConventionFile(rootDir: string, base: string): boolean {
 }
 
 /**
- * Should scan tree.
+ * Whether a directory looks like a project or workspace root worth scanning.
  */
-function shouldScanTree(dir: string): boolean {
+export function shouldScanTree(dir: string): boolean {
   const markers = [
     "package.json",
     "pnpm-workspace.yaml",

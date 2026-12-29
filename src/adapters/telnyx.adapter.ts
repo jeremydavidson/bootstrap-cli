@@ -422,7 +422,7 @@ implements ServiceAdapter<TelnyxAdapterConfig, TelnyxSecrets> {
       "lib/telnyx.ts",
       `import Telnyx from "telnyx"
 
-export const telnyx = new Telnyx(process.env.TELNYX_API_KEY!)
+export const telnyx = new Telnyx({ apiKey: process.env.TELNYX_API_KEY })
 
 export async function sendBootstrapSms(to: string, body?: string): Promise<string> {
   const from = process.env.TELNYX_PHONE_NUMBER
@@ -430,7 +430,7 @@ export async function sendBootstrapSms(to: string, body?: string): Promise<strin
   if (!from) {
     throw new Error("TELNYX_PHONE_NUMBER is not set")
   }
-  const response = await telnyx.messages.create({
+  const response = await telnyx.messages.send({
     from,
     to,
     text: body ?? "Your Telnyx integration is working.",

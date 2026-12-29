@@ -67,6 +67,16 @@ function buildInstallArgs(
 }
 
 /**
+ * Environment for package manager child processes. npx exports the user's
+ * allow-scripts setting, which npm then rejects for project installs.
+ */
+export function installEnv(): NodeJS.ProcessEnv {
+  return Object.fromEntries(
+    Object.entries(process.env).filter(([key]) => key.toLowerCase() !== "npm_config_allow_scripts"),
+  )
+}
+
+/**
  * Installs the given packages using the detected package manager.
  */
 export async function installPackages(
@@ -93,6 +103,7 @@ export async function installPackages(
   await new Promise<void>((resolve, reject) => {
     const child = spawn(manager, args, {
       cwd: targetDir,
+      env: installEnv(),
       stdio: "inherit",
       shell: process.platform === "win32",
     })

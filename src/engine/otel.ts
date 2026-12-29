@@ -9,17 +9,17 @@ import { resolveStartupPathLayout } from "./startup-checks.js"
  * npm packages required by the shared OpenTelemetry injection module.
  */
 export const OTEL_PACKAGES = [
-  "@opentelemetry/api",
-  "@opentelemetry/api-logs",
-  "@opentelemetry/core",
-  "@opentelemetry/exporter-logs-otlp-http",
-  "@opentelemetry/exporter-metrics-otlp-http",
-  "@opentelemetry/exporter-trace-otlp-http",
-  "@opentelemetry/instrumentation",
-  "@opentelemetry/resources",
-  "@opentelemetry/sdk-logs",
-  "@opentelemetry/sdk-metrics",
-  "@opentelemetry/sdk-trace-base",
+  "@opentelemetry/api@~1.9.1",
+  "@opentelemetry/api-logs@<0.300.0",
+  "@opentelemetry/core@^2",
+  "@opentelemetry/exporter-logs-otlp-http@<0.300.0",
+  "@opentelemetry/exporter-metrics-otlp-http@<0.300.0",
+  "@opentelemetry/exporter-trace-otlp-http@<0.300.0",
+  "@opentelemetry/instrumentation@<0.300.0",
+  "@opentelemetry/resources@^2",
+  "@opentelemetry/sdk-logs@<0.300.0",
+  "@opentelemetry/sdk-metrics@^2",
+  "@opentelemetry/sdk-trace-base@^2",
   "@vercel/otel",
 ]
 
