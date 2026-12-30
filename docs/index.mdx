@@ -30,6 +30,11 @@ Browser-safe values are written with the `EXPO_PUBLIC_` prefix and server secret
 without one. In-app SDKs are wired into the root layout, and server helpers go to
 `server/bootstrap/` for an API route or backend to import.
 
+## Pulumi
+
+Existing Pulumi projects get the provisioned values in stack config, with secrets
+encrypted through `pulumi config set`, plus a `bootstrap-config.ts` helper.
+
 ## Scope
 
 The CLI supports Next.js 15 and 16, Expo, and bare React Native. It
