@@ -79,7 +79,7 @@ export function mergeStartupPlatforms(
  * Reads service ids from an existing lib/startup-platforms.ts file.
  */
 export function parseStartupPlatformsSource(source: string): ServiceId[] {
-  const quoted = [...source.matchAll(/"([a-z]+)"/g)].map((match) => match[1] ?? "")
+  const quoted = [...source.matchAll(/"([a-z0-9-]+)"/g)].map((match) => match[1] ?? "")
   return mergeStartupPlatforms(quoted, [])
 }
 

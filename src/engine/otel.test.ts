@@ -30,10 +30,11 @@ import {
 
 describe("OpenTelemetry helpers", () => {
   it("installs exporters for traces, logs, and metrics", () => {
-    expect(OTEL_PACKAGES).toContain("@opentelemetry/exporter-logs-otlp-http")
-    expect(OTEL_PACKAGES).toContain("@opentelemetry/exporter-metrics-otlp-http")
-    expect(OTEL_PACKAGES).toContain("@opentelemetry/sdk-metrics")
-    expect(OTEL_PACKAGES).toContain("@opentelemetry/resources")
+    const names = OTEL_PACKAGES.map((name) => name.replace(/(?<=.)@.*$/, ""))
+    expect(names).toContain("@opentelemetry/exporter-logs-otlp-http")
+    expect(names).toContain("@opentelemetry/exporter-metrics-otlp-http")
+    expect(names).toContain("@opentelemetry/sdk-metrics")
+    expect(names).toContain("@opentelemetry/resources")
   })
   it("encodes and parses OTLP header bags", () => {
     const encoded = encodeOtlpHeaders({ Authorization: "Basic abc=" })

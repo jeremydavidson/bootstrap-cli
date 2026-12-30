@@ -14,11 +14,12 @@ import {
   type ServiceId,
   type ServicesConfig,
 } from "./config/schema.js"
+import { detectApps,type DetectedApps } from "./engine/app-plan.js"
+import { describeExpoApp } from "./engine/expo/discover.js"
 import { detectPackageManager } from "./engine/installer.js"
 import {
   describeNextApp,
   describeNextAppDetail,
-  discoverNextApps,
   inspectNextApp,
   type NextAppProject,
   nextUpgradeInvocation,
@@ -46,6 +47,7 @@ interface CliOptions {
   walkthrough?: boolean
   injectTestHarness?: boolean
   nextApp?: string[]
+  expoApp?: string[]
   upgradeNext?: boolean
   allowUnsupportedNext?: boolean
   infra?: boolean
@@ -93,8 +95,9 @@ async function promptInteractiveConfig(
   }
 
   const targetDir = resolve(String(targetDirResult))
-  const nextSelection = await promptNextAppSelection(targetDir, {
+  const selection = await promptAppSelection(targetDir, {
     nextApps: cliNextApps(options),
+    expoApps: cliExpoApps(options),
     upgradeNext: Boolean(options.upgradeNext),
     allowUnsupportedNext: Boolean(options.allowUnsupportedNext),
   })
@@ -116,6 +119,7 @@ async function promptInteractiveConfig(
   }
 
   const services: Record<string, unknown> = {}
+  const nativeOnly = Boolean(selection.expoApps?.length) && !selection.nextApps?.length
   const tokens: MasterTokens = {}
 
   for (const id of selected as ServiceId[]) {
@@ -143,12 +147,12 @@ async function promptInteractiveConfig(
     if (adapter.promptTokenBeforeOptions) {
       const token = await promptToken()
       tokens[id] = token
-      const serviceConfig = await adapter.promptOptions({ masterToken: token })
+      const serviceConfig = await adapter.promptOptions({ masterToken: token, nativeOnly })
       services[id] = serviceConfig
       continue
     }
 
-    const serviceConfig = await adapter.promptOptions()
+    const serviceConfig = await adapter.promptOptions({ nativeOnly })
     services[id] = serviceConfig
     if (id === "s3"
       && typeof serviceConfig === "object"
@@ -186,9 +190,10 @@ async function promptInteractiveConfig(
       walkthrough,
       injectTestHarness,
       packageManager: undefined,
-      nextApps: nextSelection.nextApps,
+      nextApps: selection.nextApps,
+      expoApps: selection.expoApps,
       upgradeNext: false,
-      allowUnsupportedNext: nextSelection.allowUnsupportedNext,
+      allowUnsupportedNext: selection.allowUnsupportedNext,
     },
   }
 }
@@ -213,11 +218,21 @@ async function confirmPrompt(
 }
 
 /**
- * Next.js selection flags shared by interactive discovery and version policy prompts.
+ * App selection flags shared by interactive discovery and version policy prompts.
  */
-interface NextAppFlagInput {
+interface AppFlagInput {
   nextApps?: string[]
+  expoApps?: string[]
   upgradeNext: boolean
+  allowUnsupportedNext: boolean
+}
+
+/**
+ * Apps chosen for this run, as paths relative to the target directory.
+ */
+interface AppSelection {
+  nextApps?: string[]
+  expoApps?: string[]
   allowUnsupportedNext: boolean
 }
 
@@ -227,14 +242,147 @@ interface NextAppFlagInput {
  * @param options - Parsed CLI options.
  */
 function cliNextApps(options: CliOptions): string[] | undefined {
-  if (!options.nextApp || options.nextApp.length === 0) {
-    return undefined
-  }
-  return options.nextApp
+  return options.nextApp?.length ? options.nextApp : undefined
 }
 
 /**
- * Normalizes a Next app path to a POSIX-style path relative to the scan root.
+ * Returns `--expo-app` paths from CLI options, or undefined when none were passed.
+ *
+ * @param options - Parsed CLI options.
+ */
+function cliExpoApps(options: CliOptions): string[] | undefined {
+  return options.expoApp?.length ? options.expoApp : undefined
+}
+
+/**
+ * Exits cleanly when a prompt was cancelled, otherwise returns its value.
+ */
+function answered<T>(result: T | symbol): T {
+  if (p.isCancel(result)) {
+    p.cancel("Cancelled.")
+    process.exit(0)
+  }
+  return result as T
+}
+
+/**
+ * Detects Next.js and Expo apps and asks which to configure. When none are found,
+ * asks which folder to bootstrap anyway.
+ */
+async function promptAppSelection(
+  targetDir: string,
+  flags: AppFlagInput,
+): Promise<AppSelection> {
+  if (flags.nextApps || flags.expoApps) {
+    const wanted = new Set((flags.nextApps ?? []).map((value) => resolve(targetDir, value)))
+    return applyNextVersionPolicy(
+      targetDir,
+      detectApps(targetDir).next.filter((app) => wanted.has(app.rootDir)),
+      flags,
+      flags.nextApps,
+      flags.expoApps,
+    )
+  }
+
+  let detected = detectApps(targetDir)
+  let prefix = "."
+  if (detected.next.length === 0 && detected.expo.length === 0) {
+    p.log.warn("No Next.js, Expo, or React Native app found.")
+    const folder = answered(await p.text({
+      message: "Folder to bootstrap anyway (relative to the target directory)",
+      initialValue: ".",
+      validate: (value) =>
+        value && existsSync(resolve(targetDir, value)) ? undefined : "Folder does not exist",
+    }))
+    prefix = presetRelative(targetDir, folder)
+    detected = detectApps(resolve(targetDir, prefix))
+    if (detected.next.length === 0 && detected.expo.length === 0) {
+      const framework = answered(await p.select({
+        message: `Set ${prefix} up as`,
+        options: [
+          { value: "next", label: "Next.js app" },
+          { value: "expo", label: "Expo / React Native app" },
+        ],
+      }))
+      return {
+        ...(framework === "next" ? { nextApps: [prefix] } : { expoApps: [prefix] }),
+        allowUnsupportedNext: flags.allowUnsupportedNext,
+      }
+    }
+  }
+
+  const chosen = await selectDetectedApps(detected)
+  const place = (rootDir: string): string => presetRelative(targetDir, rootDir)
+  const nextPaths = chosen.next.map((app) => place(app.rootDir))
+  const expoPaths = chosen.expo.map((app) => place(app.rootDir))
+  return applyNextVersionPolicy(
+    targetDir,
+    chosen.next,
+    flags,
+    nextPaths.length > 0 ? nextPaths : undefined,
+    expoPaths.length > 0 ? expoPaths : undefined,
+  )
+}
+
+/**
+ * Confirms a single detected app or shows one multiselect across both frameworks.
+ */
+async function selectDetectedApps(detected: DetectedApps): Promise<DetectedApps> {
+  for (const app of detected.next) {
+    p.log.info(describeNextAppDetail(app))
+  }
+  const choices = [
+    ...detected.next.map((app) => ({
+      value: `next:${app.relativeRoot}`,
+      label: `Next.js  ${describeNextApp(app)}`,
+    })),
+    ...detected.expo.map((app) => ({
+      value: `expo:${app.relativeRoot}`,
+      label: `Expo     ${describeExpoApp(app)}`,
+    })),
+  ]
+  const [only] = choices
+  if (choices.length === 1 && only) {
+    if (!await confirmPrompt(`Configure ${only.label}?`, true)) {
+      p.cancel("Cancelled.")
+      process.exit(0)
+    }
+    return detected
+  }
+  const picked = new Set(answered(await p.multiselect({
+    message: "Select apps to configure",
+    options: choices,
+    initialValues: choices.map((choice) => choice.value),
+    required: true,
+  })))
+  return {
+    next: detected.next.filter((app) => picked.has(`next:${app.relativeRoot}`)),
+    expo: detected.expo.filter((app) => picked.has(`expo:${app.relativeRoot}`)),
+  }
+}
+
+/**
+ * Runs the Next.js version policy for the chosen Next apps.
+ */
+async function applyNextVersionPolicy(
+  targetDir: string,
+  apps: NextAppProject[],
+  flags: AppFlagInput,
+  nextApps: string[] | undefined,
+  expoApps: string[] | undefined,
+): Promise<AppSelection> {
+  let allowUnsupportedNext = flags.allowUnsupportedNext
+  for (const app of apps) {
+    const allowed = await resolveNextAppVersion(targetDir, app, flags, allowUnsupportedNext)
+    if (allowed) {
+      allowUnsupportedNext = true
+    }
+  }
+  return { nextApps, expoApps, allowUnsupportedNext }
+}
+
+/**
+ * Normalizes an app path to a POSIX-style path relative to the scan root.
  *
  * @param targetDir - Scan root (usually `--dir`).
  * @param value - Absolute or relative app path from flags or prompts.
@@ -249,118 +397,6 @@ function presetRelative(targetDir: string, value: string): string {
 }
 
 /**
- * Shows discovered Next.js apps and asks which to configure.
- * Out-of-range versions can be upgraded with the official Next.js codemod first.
- */
-async function promptNextAppSelection(
-  targetDir: string,
-  flags: NextAppFlagInput,
-): Promise<{ nextApps?: string[]; allowUnsupportedNext: boolean }> {
-  const discovered = discoverNextApps(targetDir)
-  if (discovered.length === 0) {
-    p.log.warn(
-      "No Next.js app found. Looked for next.config.js, .mjs, .ts, and .mts, and for a next dependency with app/ or pages/.",
-    )
-    if (flags.nextApps && flags.nextApps.length > 0) {
-      return {
-        nextApps: flags.nextApps,
-        allowUnsupportedNext: flags.allowUnsupportedNext,
-      }
-    }
-    const proceed = await confirmPrompt(
-      "Continue and write integration files in this directory anyway?",
-      false,
-    )
-    if (!proceed) {
-      p.cancel("Cancelled.")
-      process.exit(0)
-    }
-    return { allowUnsupportedNext: flags.allowUnsupportedNext }
-  }
-
-  p.log.step(
-    discovered.length === 1
-      ? "Found 1 Next.js app"
-      : `Found ${discovered.length} Next.js apps`,
-  )
-  for (const app of discovered) {
-    p.log.info(describeNextAppDetail(app))
-  }
-
-  const selected = await selectDiscoveredNextApps(targetDir, discovered, flags.nextApps)
-  let allowUnsupportedNext = flags.allowUnsupportedNext
-  for (const app of selected) {
-    const allowed = await resolveNextAppVersion(targetDir, app, flags, allowUnsupportedNext)
-    if (allowed) {
-      allowUnsupportedNext = true
-    }
-  }
-
-  return {
-    nextApps: selected.map((app) => app.relativeRoot),
-    allowUnsupportedNext,
-  }
-}
-
-/**
- * Resolves which discovered Next.js apps to configure from presets or a multiselect.
- *
- * @param targetDir - Scan root used to normalize preset paths.
- * @param discovered - Apps found under the target directory.
- * @param preset - Optional `--next-app` relative paths.
- * @returns Selected Next.js projects.
- */
-async function selectDiscoveredNextApps(
-  targetDir: string,
-  discovered: NextAppProject[],
-  preset: string[] | undefined,
-): Promise<NextAppProject[]> {
-  if (preset && preset.length > 0) {
-    const wanted = preset.map((value) => presetRelative(targetDir, value))
-    const missing = wanted.filter((rel) => !discovered.some((app) => app.relativeRoot === rel))
-    if (missing.length > 0) {
-      throw new Error(
-        `Could not find Next.js app(s) ${missing.join(", ")}. `
-        + `Found: ${discovered.map((app) => app.relativeRoot).join(", ")}.`,
-      )
-    }
-    return wanted.flatMap((rel) => {
-      const app = discovered.find((candidate) => candidate.relativeRoot === rel)
-      return app ? [app] : []
-    })
-  }
-
-  if (discovered.length === 1) {
-    const only = discovered[0]
-    if (!only) {
-      return []
-    }
-    const use = await confirmPrompt(`Configure ${describeNextApp(only)}?`, true)
-    if (!use) {
-      p.cancel("Cancelled.")
-      process.exit(0)
-    }
-    return [only]
-  }
-
-  const picked = await p.multiselect({
-    message: "Select Next.js apps to configure",
-    options: discovered.map((app) => ({
-      value: app.relativeRoot,
-      label: describeNextApp(app),
-    })),
-    initialValues: discovered.map((app) => app.relativeRoot),
-    required: true,
-  })
-  if (p.isCancel(picked) || !Array.isArray(picked)) {
-    p.cancel("Cancelled.")
-    process.exit(0)
-  }
-  const chosen = new Set(picked)
-  return discovered.filter((app) => chosen.has(app.relativeRoot))
-}
-
-/**
  * Enforces Next.js version policy for one app (continue, upgrade, allow, or ask).
  *
  * @param scanRoot - Root used when re-inspecting the app after an upgrade.
@@ -372,7 +408,7 @@ async function selectDiscoveredNextApps(
 async function resolveNextAppVersion(
   scanRoot: string,
   app: NextAppProject,
-  flags: NextAppFlagInput,
+  flags: AppFlagInput,
   alreadyAllowed: boolean,
 ): Promise<boolean> {
   const action = nextVersionAction(app.versionSupport, {
@@ -526,6 +562,7 @@ function loadConfigFromFile(
       walkthrough: options.walkthrough ?? parsed.options.walkthrough,
       injectTestHarness: options.injectTestHarness ?? parsed.options.injectTestHarness,
       nextApps: cliNextApps(options) ?? parsed.options.nextApps,
+      expoApps: cliExpoApps(options) ?? parsed.options.expoApps,
       upgradeNext: options.upgradeNext ?? parsed.options.upgradeNext,
       allowUnsupportedNext: options.allowUnsupportedNext ?? parsed.options.allowUnsupportedNext,
     },
@@ -621,6 +658,15 @@ export async function main(argv = process.argv): Promise<void> {
     .option(
       "--next-app <path>",
       "Next.js app directory relative to --dir. Repeat once per app in a monorepo.",
+      (value: string, previous: string[]) => {
+        previous.push(value)
+        return previous
+      },
+      [] as string[],
+    )
+    .option(
+      "--expo-app <path>",
+      "Expo or React Native app directory relative to --dir. Repeat once per app.",
       (value: string, previous: string[]) => {
         previous.push(value)
         return previous

@@ -6,7 +6,7 @@ import pc from "picocolors"
 const SENSITIVE_PATTERNS = [
   /Bearer\s+[A-Za-z0-9._-]+/gi,
   /(?:token|key|secret|password|dsn|uri|api[_-]?key)[=:]\s*["']?[^\s"',}]+/gi,
-  /https?:\/\/[^\s]+:[^\s]+@[^\s]+/gi,
+  /[a-z][a-z0-9+.-]*:\/\/[^\s/]*:[^\s/]+@[^\s]+/gi,
   /sntrys_[A-Za-z0-9]+/g,
   /phc_[A-Za-z0-9]+/g,
   /re_[A-Za-z0-9]+/g,
@@ -29,15 +29,29 @@ export function maskSecrets(message: string): string {
   return masked
 }
 
+let muted = false
+
 /**
  * Console logger that masks secrets before printing.
  */
 export const logger = {
+  async quietly<T>(task: () => Promise<T>): Promise<T> {
+    muted = true
+    try {
+      return await task()
+    } finally {
+      muted = false
+    }
+  },
+
   info(message: string): void {
     console.log(pc.cyan("ℹ"), maskSecrets(message))
   },
 
   success(message: string): void {
+    if (muted) {
+      return
+    }
     console.log(pc.green("✔"), maskSecrets(message))
   },
 

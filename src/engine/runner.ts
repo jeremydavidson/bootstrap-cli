@@ -15,12 +15,14 @@ import {
 } from "../config/schema.js"
 import { logger } from "../ui/logger.js"
 import { renderWalkthrough } from "../ui/walkthrough.js"
+import { resolveAppPlan } from "./app-plan.js"
+import { describeExpoApp } from "./expo/discover.js"
+import { injectExpoApp } from "./expo/inject.js"
 import { scaffoldInfrastructure } from "./infra-scaffold.js"
 import { installPackages } from "./installer.js"
 import {
   describeNextApp,
   enforceNextVersionPolicy,
-  resolveNextInjectionPlan,
 } from "./next-app.js"
 import { injectStartupChecks } from "./startup-checks.js"
 import { injectTestHarness } from "./test-harness.js"
@@ -102,16 +104,23 @@ export async function runBootstrap(
   const skipValidation = config.options.skipValidation
   const targetDir = resolve(config.targetDir)
   const tokens = config.tokens ?? {}
-  const plan = resolveNextInjectionPlan(targetDir, config.options.nextApps)
+  const plan = resolveAppPlan(targetDir, config.options)
   const nextApps = await enforceNextVersionPolicy(targetDir, plan.apps, config.options)
   const injectionRoots = nextApps.length > 0
     ? nextApps.map((app) => app.rootDir)
-    : plan.roots
+    : plan.nextRoots
+  const expoApps = plan.expoApps
+  const allRoots = [...injectionRoots, ...expoApps.map((app) => app.rootDir)]
 
   logger.step(1, 5, `Target directory: ${targetDir}`)
   logger.step(1, 5, `Services: ${enabled.join(", ")}`)
+  for (const app of expoApps) {
+    logger.info(describeExpoApp(app))
+  }
   if (nextApps.length === 0) {
-    logger.info("No Next.js app detected; writing files in the target directory")
+    if (injectionRoots.length > 0) {
+      logger.info("No Next.js app detected; writing files in the target directory")
+    }
   } else {
     for (const app of nextApps) {
       logger.info(describeNextApp(app))
@@ -222,9 +231,12 @@ export async function runBootstrap(
       continue
     }
     if (dryRun) {
-      const labels = injectionRoots.map((root) => injectionLabel(targetDir, root)).join(", ")
+      const labels = allRoots.map((root) => injectionLabel(targetDir, root)).join(", ")
       logger.info(`[dry-run] Would inject code for ${adapter.name} into ${labels}`)
       recordSuccess(id, "inject", "dry-run skipped code injection")
+      continue
+    }
+    if (injectionRoots.length === 0) {
       continue
     }
     try {
@@ -241,8 +253,38 @@ export async function runBootstrap(
     }
   }
 
+  if (expoApps.length > 0 && !dryRun) {
+    const ready = enabled.flatMap((id) => {
+      const serviceConfig = config.services[id]
+      const secrets = secretsByService[id]
+      return serviceConfig && secrets
+        ? [{ id, adapter: getAdapter(id), config: serviceConfig, secrets }]
+        : []
+    })
+    for (const app of expoApps) {
+      let failures: Partial<Record<ServiceId, string>>
+      try {
+        failures = await injectExpoApp(app, ready, {
+          scanRoot: targetDir,
+          packageManager: config.options.packageManager,
+          testHarness: config.options.injectTestHarness,
+        })
+      } catch (error) {
+        failures = Object.fromEntries(ready.map((service) => [service.id, errorMessage(error)]))
+      }
+      for (const service of ready) {
+        const failure = failures[service.id]
+        if (failure) {
+          recordFailure(service.id, service.adapter.name, "inject", failure)
+        } else {
+          recordSuccess(service.id, "inject", `Injected into ${injectionLabel(targetDir, app.rootDir)}`)
+        }
+      }
+    }
+  }
+
   if (dryRun) {
-    const labels = injectionRoots.map((root) => injectionLabel(targetDir, root)).join(", ")
+    const labels = allRoots.map((root) => injectionLabel(targetDir, root)).join(", ")
     logger.info(`[dry-run] Would inject startup connectivity checks into ${labels}`)
   } else {
     const checkPlatforms = enabled.filter((id) => Boolean(secretsByService[id]))
@@ -261,7 +303,7 @@ export async function runBootstrap(
 
   if (config.options.injectTestHarness) {
     if (dryRun) {
-      const labels = injectionRoots.map((root) => injectionLabel(targetDir, root)).join(", ")
+      const labels = allRoots.map((root) => injectionLabel(targetDir, root)).join(", ")
       logger.info(`[dry-run] Would inject platform test harness into ${labels}`)
     } else {
       for (const root of injectionRoots) {
