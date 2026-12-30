@@ -30,7 +30,7 @@
     "@clack/prompts": "^0.10.1",
     "@neondatabase/serverless": "^1.2.2",
     "@stripe/stripe-js": "^10.5.1",
-    "@supabase/ssr": "0.5.2",
+    "@supabase/ssr": "0.7.0",
     "@supabase/supabase-js": "2.49.1",
     "better-auth": "^1.7.32",
     "commander": "^15.1.0",
