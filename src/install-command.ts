@@ -20,7 +20,6 @@ import { fileURLToPath } from "node:url"
 import {
   DEFAULT_COMMAND_NAME,
   invokedBinaryName,
-  isDirectRun,
   SUGGESTED_COMMAND_NAMES,
 } from "./cli-meta.js"
 
@@ -35,7 +34,7 @@ export interface InstallCommandResult {
 }
 
 /**
- * Injectable I/O used by tests and the postinstall entrypoint.
+ * Injectable I/O used by tests and command-name setup.
  */
 export interface InstallCommandIo {
   env: NodeJS.ProcessEnv
@@ -245,15 +244,7 @@ export async function configureInstalledCommand(options: {
 }
 
 /**
- * Postinstall entrypoint used by npm lifecycle scripts.
- */
-export async function runInstallCommand(): Promise<void> {
-  await configureInstalledCommand()
-}
-
-/**
- * Re-checks command-name collisions when the CLI is launched as `bootstrap`.
- * npm 11 may skip postinstall scripts unless they are explicitly allowed.
+ * Checks command-name collisions when the CLI is launched as `bootstrap`.
  *
  * @param argv - Process argv including node and script path.
  * @returns Configuration result, or a skip when no check is needed.
@@ -494,13 +485,4 @@ function shimMentionsPackage(candidate: string, ourEntry: string): boolean {
   } catch {
     return false
   }
-}
-
-const isInstallDirectRun = isDirectRun(import.meta.url, process.argv[1])
-
-if (isInstallDirectRun) {
-  void runInstallCommand().catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : String(error)
-    console.warn(`Bootstrap CLI command install skipped: ${message}`)
-  })
 }

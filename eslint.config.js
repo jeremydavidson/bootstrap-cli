@@ -30,6 +30,6 @@ export default tseslint.config(
     },
   },
   {
-    ignores: ["dist/**", "coverage/**", "api-docs/**", "node_modules/**", "scripts/**"],
+    ignores: ["dist/**", "coverage/**", "api-docs/**", "node_modules/**"],
   },
 )
