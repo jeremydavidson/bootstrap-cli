@@ -15,6 +15,7 @@
     "docs:api:check": "typedoc --treatWarningsAsErrors",
     "lint:fix": "eslint . --ext .ts --fix",
     "lint": "eslint . --ext .ts",
+    "postinstall": "node scripts/postinstall.mjs",
     "prepublishOnly": "yarn build",
     "release:status": "release-kit status",
     "release": "release-kit release",
@@ -56,9 +57,11 @@
     "vitest": "^4.1.11"
   },
   "files": [
-    "dist"
+    "dist",
+    "scripts/postinstall.mjs"
   ],
   "bin": {
+    "bootstrap": "dist/index.js",
     "bootstrap-cli": "dist/index.js"
   },
   "bugs": {

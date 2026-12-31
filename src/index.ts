@@ -1,12 +1,12 @@
 import { existsSync, readFileSync } from "node:fs"
 import { relative, resolve, sep } from "node:path"
-import { pathToFileURL } from "node:url"
 
 import * as p from "@clack/prompts"
-import { Command } from "commander"
+import { Command, CommanderError } from "commander"
 import pc from "picocolors"
 
 import { listAdapters } from "./adapters/index.js"
+import { invokedCommandName, isDirectRun, readCliVersion } from "./cli-meta.js"
 import {
   type BootstrapConfig,
   type MasterTokens,
@@ -34,6 +34,7 @@ import {
   saveBootstrapConfig,
   saveBootstrapSecrets,
 } from "./engine/runner.js"
+import { ensureInstalledCommandName } from "./install-command.js"
 import { logger } from "./ui/logger.js"
 
 /**
@@ -725,14 +726,22 @@ async function maybeSaveConfig(
  * @param argv - Process argv including node and script path; defaults to process.argv.
  */
 export async function main(argv = process.argv): Promise<void> {
+  const installResult = await ensureInstalledCommandName(argv)
+  if (installResult.renamed) {
+    return
+  }
+
   const program = new Command()
 
   program
-    .name("bootstrap-cli")
+    .name(invokedCommandName(argv))
     .description(
       "Provision, configure, test, and validate third-party developer service integrations",
     )
-    .version("0.1.0")
+    .version(readCliVersion(), "-v, --version", "Show the installed version")
+    .helpOption("-h, --help", "Show usage information")
+    .addHelpText("after", "\n  -V                      Show the installed version")
+    .exitOverride()
     .option("-c, --config <path>", "Path to bootstrap.config.json")
     .option("--non-interactive", "Run without prompts (requires --config)")
     .option("--dir <path>", "Target application directory")
@@ -866,16 +875,27 @@ export async function main(argv = process.argv): Promise<void> {
       }
     })
 
-  await program.parseAsync(argv)
+  try {
+    await program.parseAsync(normalizeVersionArgv(argv))
+  } catch (error) {
+    if (error instanceof CommanderError) {
+      process.exitCode = error.exitCode
+      return
+    }
+    throw error
+  }
 }
 
 /**
- * True when this module is executed directly rather than imported.
+ * Maps `-V` to `--version` because Commander allows only one short version flag.
+ *
+ * @param argv - Raw process argv.
+ * @returns Argv with standalone `-V` flags rewritten to `--version`.
  */
-const isDirectRun =
-  process.argv[1] !== undefined
-  && import.meta.url === pathToFileURL(process.argv[1]).href
+function normalizeVersionArgv(argv: readonly string[]): string[] {
+  return argv.map((arg) => (arg === "-V" ? "--version" : arg))
+}
 
-if (isDirectRun) {
+if (isDirectRun(import.meta.url, process.argv[1])) {
   void main()
 }

@@ -12,6 +12,21 @@ Run the published package without a global install:
 npx @crossingcontour/bootstrap-cli --dir /path/to/your-app
 ```
 
+Install or link the `bootstrap` command:
+
+```bash
+npm install -g @crossingcontour/bootstrap-cli
+bootstrap --help
+```
+
+```bash
+npm link
+bootstrap --version
+```
+
+If `bootstrap` is already a command or alias, the CLI prompts for another name
+and suggests `crossing-bootstrap` or `tool-bootstrap`.
+
 The interactive flow discovers supported Next.js applications and asks which
 services to configure. Use `--dry-run` first when working with an unfamiliar
 project.

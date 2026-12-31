@@ -21,6 +21,25 @@ The reproducible terminal demo script is in [`demo/bootstrap-cli.tape`](demo/boo
 npx @crossingcontour/bootstrap-cli --dir /path/to/your-app
 ```
 
+Install the CLI globally or link a local checkout:
+
+```bash
+npm install -g @crossingcontour/bootstrap-cli
+bootstrap --help
+bootstrap --version
+```
+
+```bash
+yarn build
+npm link
+bootstrap --dir /path/to/your-app
+```
+
+The default command name is `bootstrap`. If that name is already a command or
+alias on your system, the CLI asks for a different name and suggests
+`crossing-bootstrap` or `tool-bootstrap`. `bootstrap-cli` remains available as a
+fallback.
+
 For CI or repeatable local runs:
 
 ```bash
@@ -53,19 +72,20 @@ when contributing.
 cd bootstrap-cli
 yarn install
 yarn build
-./dist/index.js --help
+npm link
+bootstrap --help
 ```
 
 ### Interactive
 
 ```bash
-bootstrap-cli --dir ../my-app
+bootstrap --dir ../my-app
 ```
 
 ### Non-interactive
 
 ```bash
-bootstrap-cli --config ./bootstrap.config.json --non-interactive
+bootstrap --config ./bootstrap.config.json --non-interactive
 ```
 
 ## Services
@@ -140,8 +160,8 @@ upgraded with the official codemod before injection. Versions newer than 16 are
 reported; the codemod cannot move them back into range.
 
 ```bash
-bootstrap-cli --dir /path/to/monorepo --next-app packages/web --next-app packages/portal
-bootstrap-cli --config ./bootstrap.config.json --non-interactive --upgrade-next
+bootstrap --dir /path/to/monorepo --next-app packages/web --next-app packages/portal
+bootstrap --config ./bootstrap.config.json --non-interactive --upgrade-next
 ```
 
 ```json
@@ -160,7 +180,7 @@ non-interactive mode, a single app is used; several need `--next-app` and
 `--expo-app`, or `options.nextApps` and `options.expoApps`.
 
 ```bash
-bootstrap-cli --dir /path/to/monorepo --next-app apps/web --expo-app apps/mobile
+bootstrap --dir /path/to/monorepo --next-app apps/web --expo-app apps/mobile
 ```
 
 Every service is supported. What lands in the app depends on where the SDK can run:
@@ -199,7 +219,7 @@ selected project and stack, the CLI writes provisioned values into stack config 
 `pulumi config set`, using keys such as `<project>:clerkSecretKey`.
 
 ```bash
-bootstrap-cli --dir /path/to/repo --expo-app . --pulumi-project infra --pulumi-stack dev
+bootstrap --dir /path/to/repo --expo-app . --pulumi-project infra --pulumi-stack dev
 ```
 
 - **Secrets** are encrypted by the stack's own secrets provider and passed to the CLI
