@@ -1656,7 +1656,7 @@ describe("Turso validate inject walkthrough", () => {
       orgSlug: "acme",
       databaseName: "my-app-db",
       group: "default",
-      location: "aws-us-east-1",
+      location: "aws-us-west-2",
     }
 
     const validation = await adapter.validate(secrets, config)

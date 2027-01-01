@@ -100,6 +100,7 @@ describe("SES config schema", () => {
       },
     })
     expect(config.services.ses?.domain).toBe("example.com")
+    expect(config.services.ses?.region).toBe("us-west-2")
     expect(config.services.ses?.setupAuthMode).toBe("accessKey")
     expect(config.tokens?.ses).toBe("secret-access-key")
   })
@@ -142,7 +143,7 @@ describe("SesAdapter", () => {
     const config = {
       enabled: true,
       mode: "create" as const,
-      region: "us-east-1",
+      region: "us-west-2",
       domain: "Example.COM",
       fromEmail: "hello@example.com",
       fromName: "Bootstrap",
@@ -231,7 +232,7 @@ describe("SesAdapter", () => {
     expect(resolveSesSetupCredentials({
       enabled: true,
       mode: "existing",
-      region: "us-east-1",
+      region: "us-west-2",
       domain: "example.com",
       fromName: "Bootstrap",
       setupAuthMode: "accessKey",
@@ -248,7 +249,7 @@ describe("SesAdapter", () => {
     expect(resolveSesSetupCredentials({
       enabled: true,
       mode: "existing",
-      region: "us-east-1",
+      region: "us-west-2",
       domain: "example.com",
       fromName: "Bootstrap",
       setupAuthMode: "profile",
@@ -260,7 +261,7 @@ describe("SesAdapter", () => {
     expect(resolveSesSetupCredentials({
       enabled: true,
       mode: "existing",
-      region: "us-east-1",
+      region: "us-west-2",
       domain: "example.com",
       fromName: "Bootstrap",
       setupAuthMode: "default",
@@ -273,7 +274,7 @@ describe("SesAdapter", () => {
     expect(() => resolveSesSetupCredentials({
       enabled: true,
       mode: "existing",
-      region: "us-east-1",
+      region: "us-west-2",
       domain: "example.com",
       fromName: "Bootstrap",
       setupAuthMode: "accessKey",
@@ -284,7 +285,7 @@ describe("SesAdapter", () => {
     expect(() => resolveSesSetupCredentials({
       enabled: true,
       mode: "existing",
-      region: "us-east-1",
+      region: "us-west-2",
       domain: "example.com",
       fromName: "Bootstrap",
       setupAuthMode: "accessKey",
@@ -302,7 +303,7 @@ describe("SesAdapter", () => {
     const config = {
       enabled: true,
       mode: "create" as const,
-      region: "us-east-1",
+      region: "us-west-2",
       domain: "example.com",
       fromName: "Bootstrap",
       setupAuthMode: "default" as const,
@@ -320,7 +321,7 @@ describe("SesAdapter", () => {
     const config = {
       enabled: true,
       mode: "existing" as const,
-      region: "us-east-1",
+      region: "us-west-2",
       domain: "example.com",
       fromName: "Bootstrap",
       testEmail: "you@example.com",
@@ -329,7 +330,7 @@ describe("SesAdapter", () => {
       applyDnsViaCloudflare: false,
     }
     const secrets = {
-      region: "us-east-1",
+      region: "us-west-2",
       domain: "example.com",
       fromEmail: "hello@example.com",
       verificationToken: "verify-token",
@@ -371,7 +372,7 @@ describe("SesAdapter", () => {
       })
 
     const data = await new SesAdapter().getWalkthroughData({
-      region: "us-east-1",
+      region: "us-west-2",
       domain: "example.com",
       fromEmail: "hello@example.com",
       verificationToken: "verify-token",
@@ -381,7 +382,7 @@ describe("SesAdapter", () => {
     }, {
       enabled: true,
       mode: "existing",
-      region: "us-east-1",
+      region: "us-west-2",
       domain: "example.com",
       fromName: "Bootstrap",
       setupAuthMode: "default",
@@ -396,7 +397,7 @@ describe("SesAdapter", () => {
 
     sendMock.mockResolvedValueOnce({}).mockResolvedValueOnce({})
     const unknownData = await new SesAdapter().getWalkthroughData({
-      region: "us-east-1",
+      region: "us-west-2",
       domain: "example.com",
       fromEmail: "hello@example.com",
       verificationToken: "verify-token",
@@ -406,7 +407,7 @@ describe("SesAdapter", () => {
     }, {
       enabled: true,
       mode: "existing",
-      region: "us-east-1",
+      region: "us-west-2",
       domain: "example.com",
       fromName: "Bootstrap",
       setupAuthMode: "default",
@@ -426,7 +427,7 @@ describe("SesAdapter", () => {
       adapter.promptMasterToken({
         enabled: true,
         mode: "existing",
-        region: "us-east-1",
+        region: "us-west-2",
         domain: "example.com",
         fromName: "Bootstrap",
         setupAuthMode: "profile",
@@ -440,7 +441,7 @@ describe("SesAdapter", () => {
       adapter.promptMasterToken({
         enabled: true,
         mode: "existing",
-        region: "us-east-1",
+        region: "us-west-2",
         domain: "example.com",
         fromName: "Bootstrap",
         setupAuthMode: "default",
@@ -454,7 +455,7 @@ describe("SesAdapter", () => {
     const adapter = new SesAdapter()
     const result = await adapter.validate(
       {
-        region: "us-east-1",
+        region: "us-west-2",
         domain: "example.com",
         fromEmail: "hello@example.com",
         verificationToken: "token",
@@ -465,7 +466,7 @@ describe("SesAdapter", () => {
       {
         enabled: true,
         mode: "existing",
-        region: "us-east-1",
+        region: "us-west-2",
         domain: "example.com",
         fromName: "Bootstrap",
         setupAuthMode: "default",
@@ -483,7 +484,7 @@ describe("SesAdapter", () => {
     await expect(new SesAdapter().provision({
       enabled: true,
       mode: "create",
-      region: "us-east-1",
+      region: "us-west-2",
       domain: "example.com",
       fromName: "Bootstrap",
       setupAuthMode: "default",
@@ -496,7 +497,7 @@ describe("SesAdapter", () => {
     await expect(new SesAdapter().injectCode(
       mkdtempSync(join(tmpdir(), "bootstrap-ses-invalid-")),
       {
-        region: "us-east-1",
+        region: "us-west-2",
         domain: "example.com",
         fromEmail: "hello@example.com",
         verificationToken: "verify-token",
@@ -507,7 +508,7 @@ describe("SesAdapter", () => {
       {
         enabled: true,
         mode: "existing",
-        region: "us-east-1",
+        region: "us-west-2",
         domain: "example.com",
         fromName: "Bootstrap",
         setupAuthMode: "default",

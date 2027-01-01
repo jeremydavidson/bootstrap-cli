@@ -29,6 +29,7 @@ describe("scaffoldInfrastructure", () => {
     const files = scaffoldInfrastructure(dir, config("pulumi"))
 
     expect(files).toContain("infra/Pulumi.dev.yaml")
+    expect(readFileSync(join(dir, "infra/Pulumi.dev.yaml"), "utf8")).toContain("location: us-west-2")
     expect(readFileSync(join(dir, "infra/src/index.ts"), "utf8")).toContain("leastPrivilege")
   })
 

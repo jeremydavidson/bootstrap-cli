@@ -6,6 +6,7 @@ import {
 } from "@aws-sdk/client-s3"
 import { fromIni, fromNodeProviderChain } from "@aws-sdk/credential-providers"
 
+import { DEFAULT_AWS_REGION, s3OmitsLocationConstraint } from "../config/aws-region.js"
 import type {
   S3ServiceConfig,
   ValidationResult,
@@ -51,7 +52,7 @@ implements ServiceAdapter<S3AdapterConfig, S3Secrets> {
   async promptOptions(): Promise<S3AdapterConfig> {
     const { select, text } = await import("@clack/prompts")
     const bucketName = await text({ message: "S3 bucket name" })
-    const region = await text({ message: "AWS region", initialValue: "us-east-1" })
+    const region = await text({ message: "AWS region", initialValue: DEFAULT_AWS_REGION })
     const setupAuthMode = await select({
       message: "AWS setup credential mode",
       options: [
@@ -110,13 +111,13 @@ implements ServiceAdapter<S3AdapterConfig, S3Secrets> {
       }
       await client.send(new CreateBucketCommand({
         Bucket: config.bucketName,
-        ...(config.region !== "us-east-1"
-          ? {
+        ...(s3OmitsLocationConstraint(config.region)
+          ? {}
+          : {
             CreateBucketConfiguration: {
               LocationConstraint: config.region as BucketLocationConstraint,
             },
-          }
-          : {}),
+          }),
       }))
     }
     return {

@@ -27,7 +27,7 @@ const fixtures: Record<ServiceId, { config: Record<string, unknown>; secrets: Re
   ses: {
     config: { fromName: "Demo" },
     secrets: {
-      region: "us-east-1",
+      region: "us-west-2",
       domain: "example.com",
       fromEmail: "hello@example.com",
       setupAuthMode: "default",
@@ -103,7 +103,7 @@ const fixtures: Record<ServiceId, { config: Record<string, unknown>; secrets: Re
     config: {},
     secrets: { apiToken: fake("r2"), accountId: "1", bucketName: "demo", endpoint: "https://r2.example.com" },
   },
-  s3: { config: {}, secrets: { region: "us-east-1", bucketName: "demo", appAuthMode: "default" } },
+  s3: { config: {}, secrets: { region: "us-west-2", bucketName: "demo", appAuthMode: "default" } },
   "vercel-analytics": { config: {}, secrets: { analytics: true, speedInsights: true } },
   algolia: { config: {}, secrets: { applicationId: "APP", indexName: "demo", searchOnlyApiKey: fake("search") } },
 }

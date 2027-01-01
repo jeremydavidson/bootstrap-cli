@@ -866,7 +866,7 @@ describe("TursoAdapter", () => {
         orgSlug: "acme",
         databaseName: "my-app-db",
         group: "default",
-        location: "aws-us-east-1",
+        location: "aws-us-west-2",
       },
       "turso_token",
     )

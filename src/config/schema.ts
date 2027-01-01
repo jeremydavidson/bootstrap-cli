@@ -1,5 +1,7 @@
 import { z } from "zod"
 
+import { DEFAULT_AWS_REGION, DEFAULT_TURSO_AWS_LOCATION } from "./aws-region.js"
+
 /**
  * Zod schema for high-level service categories used by adapters.
  */
@@ -144,7 +146,7 @@ export type BrevoServiceConfig = z.infer<typeof BrevoServiceConfigSchema>
 export const SesServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   mode: z.enum(["create", "existing"]).default("existing"),
-  region: z.string().min(1).default("us-east-1"),
+  region: z.string().min(1).default(DEFAULT_AWS_REGION),
   domain: z.string().min(1),
   fromEmail: z.string().email().optional(),
   fromName: z.string().min(1).default("Bootstrap"),
@@ -227,7 +229,7 @@ export const TursoServiceConfigSchema = z.object({
   orgSlug: z.string().min(1),
   databaseName: z.string().min(1).regex(/^[a-z0-9-]+$/),
   group: z.string().min(1).default("default"),
-  location: z.string().min(1).default("aws-us-east-1"),
+  location: z.string().min(1).default(DEFAULT_TURSO_AWS_LOCATION),
 })
 
 /**
@@ -449,7 +451,7 @@ export const S3ServiceConfigSchema = z.object({
   enabled: z.boolean().default(true),
   bucketName: z.string().min(3).max(63)
     .regex(/^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?$/),
-  region: z.string().min(1).default("us-east-1"),
+  region: z.string().min(1).default(DEFAULT_AWS_REGION),
   setupAuthMode: z.enum(["accessKey", "profile", "default"]).default("default"),
   appAuthMode: z.enum(["accessKey", "default"]).default("default"),
   accessKeyId: z.string().min(1).optional(),

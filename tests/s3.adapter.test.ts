@@ -32,7 +32,7 @@ describe("S3Adapter", () => {
     await expect(new S3Adapter().provision({
       enabled: true,
       bucketName: "web-assets",
-      region: "us-east-1",
+      region: "us-west-2",
       setupAuthMode: "accessKey",
       appAuthMode: "default",
     }, "")).rejects.toThrow("accessKey setup requires")
@@ -42,7 +42,7 @@ describe("S3Adapter", () => {
     await expect(new S3Adapter().provision({
       enabled: true,
       bucketName: "web-assets",
-      region: "us-east-1",
+      region: "us-west-2",
       setupAuthMode: "default",
       appAuthMode: "accessKey",
     }, "token-placeholder")).rejects.toThrow("requires setupAuthMode")
@@ -51,7 +51,7 @@ describe("S3Adapter", () => {
   it("builds walkthrough data", async () => {
     const walkthrough = await new S3Adapter().getWalkthroughData({
       bucketName: "web-assets",
-      region: "us-east-1",
+      region: "us-west-2",
       appAuthMode: "default",
     })
 
@@ -62,7 +62,7 @@ describe("S3Adapter", () => {
     const dir = mkdtempSync(join(tmpdir(), "bootstrap-s3-"))
     await new S3Adapter().injectCode(dir, {
       bucketName: "web-assets",
-      region: "us-east-1",
+      region: "us-west-2",
       appAuthMode: "default",
       profile: "default",
     })
@@ -79,7 +79,7 @@ describe("S3Adapter", () => {
     const dir = mkdtempSync(join(tmpdir(), "bootstrap-s3-static-"))
     await new S3Adapter().injectCode(dir, {
       bucketName: "web-assets",
-      region: "us-east-1",
+      region: "us-west-2",
       appAuthMode: "accessKey",
       accessKeyId: "access-key-placeholder",
       secretAccessKey: "secret-key-placeholder",
@@ -96,7 +96,7 @@ describe("S3Adapter", () => {
     const secrets = await new S3Adapter().provision({
       enabled: true,
       bucketName: "web-assets",
-      region: "us-east-1",
+      region: "us-west-2",
       setupAuthMode: "default",
       appAuthMode: "default",
     }, "")
@@ -126,6 +126,45 @@ describe("S3Adapter", () => {
 
     expect(result.success).toBe(true)
     expect(send).toHaveBeenCalledTimes(3)
+    expect(send.mock.calls[1]?.[0]).toMatchObject({
+      Bucket: "web-assets",
+      CreateBucketConfiguration: { LocationConstraint: "eu-west-1" },
+    })
+  })
+
+  it("omits LocationConstraint when creating a us-east-1 bucket", async () => {
+    send
+      .mockRejectedValueOnce({ $metadata: { httpStatusCode: 404 } })
+      .mockResolvedValue({})
+
+    await new S3Adapter().provision({
+      enabled: true,
+      bucketName: "web-assets",
+      region: "us-east-1",
+      setupAuthMode: "default",
+      appAuthMode: "default",
+    }, "")
+
+    expect(send.mock.calls[1]?.[0]).toEqual({ Bucket: "web-assets" })
+  })
+
+  it("sets LocationConstraint when creating a us-west-2 bucket", async () => {
+    send
+      .mockRejectedValueOnce({ $metadata: { httpStatusCode: 404 } })
+      .mockResolvedValue({})
+
+    await new S3Adapter().provision({
+      enabled: true,
+      bucketName: "web-assets",
+      region: "us-west-2",
+      setupAuthMode: "default",
+      appAuthMode: "default",
+    }, "")
+
+    expect(send.mock.calls[1]?.[0]).toMatchObject({
+      Bucket: "web-assets",
+      CreateBucketConfiguration: { LocationConstraint: "us-west-2" },
+    })
   })
 
   it("uses a named profile for provisioning and validation", async () => {
@@ -134,7 +173,7 @@ describe("S3Adapter", () => {
     const secrets = await adapter.provision({
       enabled: true,
       bucketName: "web-assets",
-      region: "us-east-1",
+      region: "us-west-2",
       setupAuthMode: "profile",
       appAuthMode: "default",
       profile: "developer",
@@ -152,7 +191,7 @@ describe("S3Adapter", () => {
     await expect(new S3Adapter().provision({
       enabled: true,
       bucketName: "web-assets",
-      region: "us-east-1",
+      region: "us-west-2",
       setupAuthMode: "default",
       appAuthMode: "default",
     }, "")).rejects.toThrow("access denied")
@@ -163,7 +202,7 @@ describe("S3Adapter", () => {
 
     const result = await new S3Adapter().validate({
       bucketName: "web-assets",
-      region: "us-east-1",
+      region: "us-west-2",
       appAuthMode: "default",
     })
 
@@ -176,7 +215,7 @@ describe("S3Adapter", () => {
     const secrets = await new S3Adapter().provision({
       enabled: true,
       bucketName: "web-assets",
-      region: "us-east-1",
+      region: "us-west-2",
       setupAuthMode: "accessKey",
       appAuthMode: "accessKey",
       accessKeyId: "access-key-placeholder",

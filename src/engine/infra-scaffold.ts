@@ -1,6 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 
+import { DEFAULT_AWS_REGION } from "../config/aws-region.js"
 import type { BootstrapConfig, InfraConfig } from "../config/schema.js"
 
 interface InfraContext {
@@ -40,7 +41,7 @@ function context(targetDir: string, config: BootstrapConfig): InfraContext {
     runtime: infra.runtime ?? "serverless",
     database: infra.database ?? "auto",
     location: safeScalar(infra.location
-      ?? ({ aws: "us-west-2", gcp: "us-central1", azure: "westus2" }[infra.cloud ?? "aws"]),
+      ?? ({ aws: DEFAULT_AWS_REGION, gcp: "us-central1", azure: "westus2" }[infra.cloud ?? "aws"]),
     "location"),
     envKeys,
   }

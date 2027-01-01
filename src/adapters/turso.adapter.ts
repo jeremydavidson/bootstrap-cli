@@ -1,5 +1,6 @@
 import { z } from "zod"
 
+import { DEFAULT_TURSO_AWS_LOCATION } from "../config/aws-region.js"
 import type {
   TursoServiceConfig,
   ValidationResult,
@@ -99,7 +100,7 @@ implements ServiceAdapter<TursoAdapterConfig, TursoSecrets> {
     })
     const location = await text({
       message: "Primary location",
-      initialValue: "aws-us-east-1",
+      initialValue: DEFAULT_TURSO_AWS_LOCATION,
     })
 
     return {
@@ -109,7 +110,7 @@ implements ServiceAdapter<TursoAdapterConfig, TursoSecrets> {
       group: typeof group === "string" && group.length > 0 ? group : "default",
       location: typeof location === "string" && location.length > 0
         ? location
-        : "aws-us-east-1",
+        : DEFAULT_TURSO_AWS_LOCATION,
     }
   }
 

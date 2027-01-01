@@ -13,6 +13,7 @@ import {
 } from "@aws-sdk/credential-providers"
 import type { AwsCredentialIdentity } from "@aws-sdk/types"
 
+import { DEFAULT_AWS_REGION } from "../config/aws-region.js"
 import type {
   SesServiceConfig,
   ValidationResult,
@@ -106,7 +107,7 @@ export function formatSesDnsInstructions(
   domain: string,
   verificationToken: string,
   dkimTokens: string[],
-  region = "us-east-1",
+  region = DEFAULT_AWS_REGION,
 ): string {
   const records = buildSesDnsRecords(domain, verificationToken, dkimTokens)
   const lines = [
@@ -262,7 +263,7 @@ implements ServiceAdapter<SesAdapterConfig, SesSecrets> {
 
     const regionResult = await text({
       message: "AWS region for SES",
-      initialValue: process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || "us-east-1",
+      initialValue: process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || DEFAULT_AWS_REGION,
       validate: (v) => (v && v.length > 0 ? undefined : "Required"),
     })
     if (typeof regionResult !== "string") {
