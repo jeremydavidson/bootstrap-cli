@@ -36,6 +36,7 @@ import {
 } from "./engine/runner.js"
 import { ensureInstalledCommandName } from "./install-command.js"
 import { logger } from "./ui/logger.js"
+import { buildServiceSelectOptions } from "./ui/service-select.js"
 
 /**
  * Commander CLI flags parsed from argv for a bootstrap-cli run.
@@ -111,14 +112,9 @@ async function promptInteractiveConfig(
   })
 
   const adapters = listAdapters()
-  const selected = await p.multiselect({
+  const selected = await p.groupMultiselect({
     message: "Select services to provision",
-    options: adapters.map((a) => ({
-      value: a.id,
-      label: a.id === "brevo"
-        ? `${a.name} (${a.category}, unlimited domains)`
-        : `${a.name} (${a.category})`,
-    })),
+    options: buildServiceSelectOptions(adapters),
     required: true,
   })
   if (p.isCancel(selected)) {
