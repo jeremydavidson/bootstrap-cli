@@ -1,7 +1,7 @@
 {
-  "version": "1.0.7",
+  "version": "1.0.8",
   "build": 1,
-  "builtAt": "2027-01-01T05:32:57.996Z",
-  "contentHash": "sha256:e5de63bf8e24f5199d2d291f5ac4bdbaa288d4c5bbb92b946f11eb8efed6ed51",
-  "gitSha": "18614b8"
+  "builtAt": "2027-01-01T20:00:09.585Z",
+  "contentHash": "sha256:1ab3047ea7fbc09c7cf38d14cb174486e15b5a47cbdd35b999bc105875da7907",
+  "gitSha": "cfd22c6"
 }
